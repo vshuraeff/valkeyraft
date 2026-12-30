@@ -142,6 +142,7 @@ async fn client_tls_matches_plain_subscribers_and_cli() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "e2e: needs docker, openssl and the node binary"]
 async fn client_tls_closes_a_stalled_subscriber() {
+    use tokio::io::AsyncReadExt;
     const STALL_MS: u64 = 1500;
     let cluster = start(ClusterOpts {
         debug_faults: true,
@@ -179,12 +180,16 @@ async fn client_tls_closes_a_stalled_subscriber() {
     .await
     .expect("the pin was released without reading");
     assert!(publishing.elapsed() >= Duration::from_millis(STALL_MS));
-    let end = timeout(
-        Duration::from_secs(10),
-        tokio::io::copy(&mut stalled.stream, &mut tokio::io::sink()),
-    )
-    .await
-    .expect("the client socket closed");
+    // the kernel of linux still sends what it took from the node, megabytes through the small buffer of this
+    // client. so the time counts from the last byte
+    let mut rest = vec![0; 64 * 1024];
+    let end = loop {
+        let read = timeout(Duration::from_secs(10), stalled.stream.read(&mut rest));
+        match read.await.expect("the client socket closed") {
+            Ok(1..) => {}
+            end => break end,
+        }
+    };
     if let Err(err) = end {
         assert!(
             matches!(
