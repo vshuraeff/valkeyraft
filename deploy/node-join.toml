@@ -1,0 +1,21 @@
+# the file of a node that is added to a running cluster: here node 3 of the demo in deploy/compose.yaml. the steps
+# are in docs/operations/runbook.md, "Add a node". deploy/node0.toml explains the settings that both files have
+cluster_name = "compose"
+allow_insecure = ["peers", "clients"]
+# next_node_id in RING MEMBERS is the lowest id that RING ADD can still take
+node_id = 3
+# the node waits until RING ADD names it, and gets the list of members from the log. so `members` is not allowed here
+join = true
+# the present members. the first list in the log has no addresses, and this node has to call a member for a
+# base file
+peer_addrs = {0 = "valkeyraft-0:7100", 1 = "valkeyraft-1:7100", 2 = "valkeyraft-2:7100"}
+client_addr = "0.0.0.0:7000"
+# the port of the address that RING ADD names, for example valkeyraft-3:7100
+peer_addr = "0.0.0.0:7100"
+admin_addr = "127.0.0.1:7200"
+# its own backend, which has to be empty
+backend_addr = "unix:/run/valkeyraft/valkey.sock"
+# an empty directory
+wal_dir = "/data/wal"
+feed_listen = "feed-3:0"
+feed_advertise = "feed-3"

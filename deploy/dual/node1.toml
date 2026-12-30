@@ -1,0 +1,18 @@
+# node 1 of the demo with two nodes and an arbiter (deploy/compose.dual.yaml). deploy/node0.toml explains each setting,
+# and one that is not here has its default
+cluster_name = "compose-dual"
+allow_insecure = ["peers", "clients"]
+node_id = 1
+client_addr = "0.0.0.0:7000"
+peer_addr = "0.0.0.0:7100"
+admin_addr = "127.0.0.1:7200"
+backend_addr = "unix:/run/valkeyraft/valkey.sock"
+wal_dir = "/data/wal"
+feed_listen = "feed-1:0"
+feed_advertise = "feed-1"
+# the same list on all nodes, including this one
+members = [
+    {id = 0, addr = "valkeyraft-0:7100"},
+    {id = 1, addr = "valkeyraft-1:7100"},
+    {id = 2, addr = "valkeyraft-2:7100", role = "arbiter"},
+]

@@ -1,0 +1,76 @@
+# two nodes with data and an arbiter, beside the demo of three in compose.yaml, which says why each part is as it is.
+# the arbiter votes and keeps the newest part of the log. it has no valkey, no client port and no feed. the client ports
+# are 127.0.0.1:7020 and 7021, so all demos can run at the same time. ci/compose-files.sh checks it.
+name: valkeyraft-dual
+
+x-valkey: &valkey
+  image: valkey/valkey:9.2.2@sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91
+  platform: linux/amd64
+  command: ["valkey-server", "/etc/valkey/valkey.conf"]
+  env_file: valkey.env
+  user: "10001:10001"
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD", "valkey-cli", "-s", "/run/valkeyraft/valkey.sock", "ping"]
+    interval: 1s
+    timeout: 2s
+    retries: 30
+
+x-node: &node
+  image: ${VR_IMAGE:-valkeyraft:dev}
+  platform: linux/amd64
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+    args:
+      VR_COMMIT: ${VR_COMMIT:-unknown}
+  tmpfs: ["/run/valkeyraft-control:uid=10001,gid=10001,mode=0700"]
+  user: "10001:10001"
+  init: true
+  stop_grace_period: 10s
+  restart: on-failure
+  healthcheck:
+    test: ["CMD", "valkeyraft", "probe", "ready", "--config", "/etc/valkeyraft/node.toml"]
+    interval: 1s
+    timeout: 2s
+    retries: 60
+
+x-run: &run
+  driver_opts: {type: tmpfs, device: tmpfs, o: "uid=10001,gid=10001,mode=0700"}
+
+services:
+  valkey-0:
+    <<: *valkey
+    networks: [pair-0]
+    volumes: ["./valkey.conf:/etc/valkey/valkey.conf:ro", "run-0:/run/valkeyraft"]
+  valkey-1:
+    <<: *valkey
+    networks: [pair-1]
+    volumes: ["./valkey.conf:/etc/valkey/valkey.conf:ro", "run-1:/run/valkeyraft"]
+
+  valkeyraft-0:
+    <<: *node
+    networks: {default: {}, pair-0: {aliases: [feed-0]}}
+    ports: ["127.0.0.1:7020:7000"]
+    depends_on: {valkey-0: {condition: service_healthy}}
+    volumes: ["./dual/node0.toml:/etc/valkeyraft/node.toml:ro", "run-0:/run/valkeyraft", "wal-0:/data"]
+  valkeyraft-1:
+    <<: *node
+    networks: {default: {}, pair-1: {aliases: [feed-1]}}
+    ports: ["127.0.0.1:7021:7000"]
+    depends_on: {valkey-1: {condition: service_healthy}}
+    volumes: ["./dual/node1.toml:/etc/valkeyraft/node.toml:ro", "run-1:/run/valkeyraft", "wal-1:/data"]
+  valkeyraft-2:
+    <<: *node
+    volumes: ["./dual/node2.toml:/etc/valkeyraft/node.toml:ro", "wal-2:/data"]
+
+networks:
+  pair-0: {internal: true}
+  pair-1: {internal: true}
+
+volumes:
+  wal-0:
+  wal-1:
+  wal-2:
+  run-0: *run
+  run-1: *run

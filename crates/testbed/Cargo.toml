@@ -1,0 +1,14 @@
+[package]
+name = "valkeyraft-testbed"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "valkey backends in containers that stay, for the tests of valkeyraft"
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+redis.workspace = true
+rustix = { version = "1.1", features = ["fs"] }
+sha2.workspace = true

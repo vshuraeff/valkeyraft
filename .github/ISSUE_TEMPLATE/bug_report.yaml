@@ -1,0 +1,52 @@
+name: Bug report
+description: ValkeyRaft does something else than its documents or Valkey let you expect
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **A vulnerability does not belong here**, because everybody can read this. [Report it in private](https://github.com/vshuraeff/valkeyraft/security/advisories/new).
+
+        ValkeyRaft does not have everything that Valkey has. Look at the [limits of this version](https://github.com/vshuraeff/valkeyraft/blob/master/README.md#limits-of-this-version) first.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The whole line that `valkeyraft --version` prints.
+      placeholder: valkeyraft 0.1.0 (commit ..., levels 1 to 1, WAL format ..., peer protocol ...)
+    validations:
+      required: true
+  - type: input
+    id: cluster
+    attributes:
+      label: Cluster
+      description: How many data nodes, and is there an arbiter? Say too when you use one of the demo files in `deploy/`.
+      placeholder: 3 data nodes, no arbiter, deploy/compose.yaml
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: The exact reply or message, if there was one.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: The smallest steps that show it
+      description: Commands that another person can run, beginning with a new cluster if you can. If it happened only once, say so.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The lines of the nodes around that time. Logs can hold names of keys and addresses, so look through them before you paste.
+      render: text

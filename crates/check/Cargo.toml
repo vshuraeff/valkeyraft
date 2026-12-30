@@ -1,0 +1,21 @@
+[package]
+name = "valkeyraft-check"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "end-to-end harness and history checkers for valkeyraft"
+
+[dependencies]
+tokio.workspace = true
+redis.workspace = true
+rand.workspace = true
+anyhow.workspace = true
+rustix = { version = "1.1", features = ["fs", "net", "process"] }
+valkeyraft-testbed.workspace = true
+
+[dev-dependencies]
+toml.workspace = true
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
+valkeyraft-resp.workspace = true

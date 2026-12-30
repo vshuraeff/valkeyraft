@@ -1,0 +1,24 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "raft-baseline"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "MIT"
+publish = false
+
+[dependencies]
+anyhow = "1"
+futures-util = { version = "0.3", default-features = false }
+openraft = { version = "=0.10.2", default-features = false, features = ["tokio-rt", "serde"] }
+postcard = { version = "1", default-features = false, features = ["use-std"] }
+redis = { version = "1.8", default-features = false }
+serde = { version = "1", features = ["derive"] }
+tempfile = "3"
+tokio = { version = "1.54", features = ["full"] }
+valkeyraft-check = { path = "../../crates/check" }
+
+[dev-dependencies]
+tokio = { version = "1.54", features = ["test-util"] }

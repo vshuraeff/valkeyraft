@@ -1,0 +1,116 @@
+# 3-node valkeyraft demo, see docs/E2E.md.
+# valkey-i has no port. valkeyraft-i reaches it over a unix socket on the volume run-i, a tmpfs that only
+# these two mount and only their user can enter (docs/decisions.md section 2). only the client ports are
+# published, on 127.0.0.1:7000-7002.
+# a node ends when its backend is lost for longer than two opens, so docker restarts both (decisions
+# A9). they share no network namespace, so each of them can restart alone.
+# the networks pair-i carry nothing yet: during the load of a base file valkey will open a TCP connection
+# to its node (REPLICAOF, decisions C10), and nobody else may be on that network.
+name: valkeyraft-demo
+
+x-valkey: &valkey
+  image: valkey/valkey:9.2.2@sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91
+  platform: linux/amd64
+  command: ["valkey-server", "/etc/valkey/valkey.conf"]
+  env_file: valkey.env
+  user: "10001:10001"
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD", "valkey-cli", "-s", "/run/valkeyraft/valkey.sock", "ping"]
+    interval: 1s
+    timeout: 2s
+    retries: 30
+
+x-node: &node
+  image: ${VR_IMAGE:-valkeyraft:dev}
+  platform: linux/amd64
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+    args:
+      VR_COMMIT: ${VR_COMMIT:-unknown}
+  # for control_socket (docs/decisions.md B6). each node has its own, and valkey, which has the same user, none
+  tmpfs: ["/run/valkeyraft-control:uid=10001,gid=10001,mode=0700"]
+  user: "10001:10001"
+  init: true
+  stop_grace_period: 10s
+  restart: on-failure
+  healthcheck:
+    test: ["CMD", "valkeyraft", "probe", "ready", "--config", "/etc/valkeyraft/node.toml"]
+    interval: 1s
+    timeout: 2s
+    retries: 60
+
+x-run: &run
+  driver_opts: {type: tmpfs, device: tmpfs, o: "uid=10001,gid=10001,mode=0700"}
+
+services:
+  valkey-0:
+    <<: *valkey
+    networks: [pair-0]
+    volumes:
+      - ./valkey.conf:/etc/valkey/valkey.conf:ro
+      - run-0:/run/valkeyraft
+  valkey-1:
+    <<: *valkey
+    networks: [pair-1]
+    volumes:
+      - ./valkey.conf:/etc/valkey/valkey.conf:ro
+      - run-1:/run/valkeyraft
+  valkey-2:
+    <<: *valkey
+    networks: [pair-2]
+    volumes:
+      - ./valkey.conf:/etc/valkey/valkey.conf:ro
+      - run-2:/run/valkeyraft
+
+  valkeyraft-0:
+    <<: *node
+    networks:
+      default: {}
+      pair-0: {aliases: [feed-0]}
+    ports: ["127.0.0.1:7000:7000"]
+    depends_on:
+      valkey-0: {condition: service_healthy}
+    volumes:
+      - ./node0.toml:/etc/valkeyraft/node.toml:ro
+      - run-0:/run/valkeyraft
+      - wal-0:/data
+      # - ./backups-0:/backups # for backup_dir of node0.toml, and so for each node: owned by uid 10001
+  valkeyraft-1:
+    <<: *node
+    networks:
+      default: {}
+      pair-1: {aliases: [feed-1]}
+    ports: ["127.0.0.1:7001:7000"]
+    depends_on:
+      valkey-1: {condition: service_healthy}
+    volumes:
+      - ./node1.toml:/etc/valkeyraft/node.toml:ro
+      - run-1:/run/valkeyraft
+      - wal-1:/data
+  valkeyraft-2:
+    <<: *node
+    networks:
+      default: {}
+      pair-2: {aliases: [feed-2]}
+    ports: ["127.0.0.1:7002:7000"]
+    depends_on:
+      valkey-2: {condition: service_healthy}
+    volumes:
+      - ./node2.toml:/etc/valkeyraft/node.toml:ro
+      - run-2:/run/valkeyraft
+      - wal-2:/data
+
+networks:
+  pair-0: {internal: true}
+  pair-1: {internal: true}
+  pair-2: {internal: true}
+
+volumes:
+  wal-0:
+  wal-1:
+  wal-2:
+  run-0: *run
+  run-1: *run
+  run-2: *run

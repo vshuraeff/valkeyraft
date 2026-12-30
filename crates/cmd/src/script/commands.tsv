@@ -1,0 +1,165 @@
+command	mode	Valkey 9.2.2 handler	key arguments	option words	reply policy
+append	write	t_string.c#appendCommand	1	-	string
+bitcount	read	bitops.c#bitcountCommand	1	BYTE,BIT	bitmap
+bitfield	write	bitops.c#bitfieldCommand	1	GET,OVERFLOW,WRAP,SAT,FAIL,SET,INCRBY	bitmap
+bitfield_ro	read	bitops.c#bitfieldroCommand	1	GET	bitmap
+bitop	write	bitops.c#bitopCommand	2,3..-1 by 1	AND,OR,XOR,NOT	bitmap
+bitpos	read	bitops.c#bitposCommand	1	BYTE,BIT	bitmap
+copy	write	db.c#copyCommand	1,2	DB,REPLACE	declared-db
+dbsize	read	db.c#dbsizeCommand	-	-	server
+decr	write	t_string.c#decrCommand	1	-	string
+decrby	write	t_string.c#decrbyCommand	1	-	string
+del	write	db.c#delCommand	1..-1 by 1	-	generic
+delex	write	t_string.c#delexCommand	1	IFEQ,IFNE	string
+delifeq	write	t_string.c#delifeqCommand	1	-	string
+exists	read	db.c#existsCommand	1..-1 by 1	-	generic
+expire	write	expire.c#expireCommand	1	NX,XX,GT,LT	entry-time
+expireat	write	expire.c#expireatCommand	1	NX,XX,GT,LT	absolute-expiry
+expiretime	read	expire.c#expiretimeCommand	1	-	absolute-expiry
+geoadd	write	geo.c#geoaddCommand	1	NX,XX,CH	geo
+geodist	read	geo.c#geodistCommand	1	m,km,ft,mi	geo
+geohash	read	geo.c#geohashCommand	1	-	geo
+geopos	read	geo.c#geoposCommand	1	-	geo
+georadius	write	geo.c#georadiusCommand	1,STORE,STOREDIST	m,km,ft,mi,WITHCOORD,WITHDIST,WITHHASH,COUNT,ANY,ASC,DESC,STORE,STOREDIST	radius-destination
+georadius_ro	read	geo.c#georadiusroCommand	1	m,km,ft,mi,WITHCOORD,WITHDIST,WITHHASH,COUNT,ANY,ASC,DESC	radius-destination
+georadiusbymember	write	geo.c#georadiusbymemberCommand	1,STORE,STOREDIST	m,km,ft,mi,WITHCOORD,WITHDIST,WITHHASH,COUNT,ANY,ASC,DESC,STORE,STOREDIST	radius-destination
+georadiusbymember_ro	read	geo.c#georadiusbymemberroCommand	1	m,km,ft,mi,WITHCOORD,WITHDIST,WITHHASH,COUNT,ANY,ASC,DESC	radius-destination
+geosearch	read	geo.c#geosearchCommand	1	FROMMEMBER,FROMLONLAT,BYRADIUS,m,km,ft,mi,BYBOX,BYPOLYGON,ASC,DESC,COUNT,ANY,WITHCOORD,WITHDIST,WITHHASH	geo
+geosearchstore	write	geo.c#geosearchstoreCommand	1,2	FROMMEMBER,FROMLONLAT,BYRADIUS,m,km,ft,mi,BYBOX,BYPOLYGON,ASC,DESC,COUNT,ANY,STOREDIST	geo
+get	read	t_string.c#getCommand	1	-	string
+getbit	read	bitops.c#getbitCommand	1	-	bitmap
+getdel	write	t_string.c#getdelCommand	1	-	string
+getex	write	t_string.c#getexCommand	1	EX,PX,EXAT,PXAT,PERSIST	entry-time
+getrange	read	t_string.c#getrangeCommand	1	-	string
+getset	write	t_string.c#getsetCommand	1	-	string
+hdel	write	t_hash.c#hdelCommand	1	-	hash
+hexists	read	t_hash.c#hexistsCommand	1	-	hash
+hget	read	t_hash.c#hgetCommand	1	-	hash
+hgetall	read	t_hash.c#hgetallCommand	1	-	field-order
+hgetdel	write	t_hash.c#hgetdelCommand	1	FIELDS	hash
+hincrby	write	t_hash.c#hincrbyCommand	1	-	hash
+hincrbyfloat	write	t_hash.c#hincrbyfloatCommand	1	-	hash
+hkeys	read	t_hash.c#hkeysCommand	1	-	field-order
+hlen	read	t_hash.c#hlenCommand	1	-	hash
+hmget	read	t_hash.c#hmgetCommand	1	-	hash
+hmset	write	t_hash.c#hsetCommand	1	-	hash
+hset	write	t_hash.c#hsetCommand	1	-	hash
+hsetnx	write	t_hash.c#hsetnxCommand	1	-	hash
+hstrlen	read	t_hash.c#hstrlenCommand	1	-	hash
+hvals	read	t_hash.c#hvalsCommand	1	-	field-order
+incr	write	t_string.c#incrCommand	1	-	string
+incrby	write	t_string.c#incrbyCommand	1	-	string
+incrbyfloat	write	t_string.c#incrbyfloatCommand	1	-	string
+increx	write	t_string.c#increxCommand	1	NX,XX,EX,PX,EXAT,PXAT,PERSIST,ENX,BYINT,BYFLOAT,LBOUND,UBOUND,SATURATE	entry-time
+lindex	read	t_list.c#lindexCommand	1	-	list
+linsert	write	t_list.c#linsertCommand	1	BEFORE,AFTER	list
+llen	read	t_list.c#llenCommand	1	-	list
+lmove	write	t_list.c#lmoveCommand	1,2	LEFT,RIGHT	list
+lmpop	write	t_list.c#lmpopCommand	2 + count@1 by 1	LEFT,RIGHT,COUNT	list
+lpop	write	t_list.c#lpopCommand	1	-	list
+lpos	read	t_list.c#lposCommand	1	RANK,COUNT,MAXLEN	list
+lpush	write	t_list.c#lpushCommand	1	-	list
+lpushx	write	t_list.c#lpushxCommand	1	-	list
+lrange	read	t_list.c#lrangeCommand	1	-	list
+lrem	write	t_list.c#lremCommand	1	-	list
+lset	write	t_list.c#lsetCommand	1	-	list
+ltrim	write	t_list.c#ltrimCommand	1	-	list
+mget	read	t_string.c#mgetCommand	1..-1 by 1	-	string
+mset	write	t_string.c#msetCommand	1..-1 by 2	-	string
+msetex	write	t_string.c#msetexCommand	2 + count@1 by 2	NX,XX,EX,PX,EXAT,PXAT,KEEPTTL	entry-time
+msetnx	write	t_string.c#msetnxCommand	1..-1 by 2	-	string
+persist	write	expire.c#persistCommand	1	-	absolute-expiry
+pexpire	write	expire.c#pexpireCommand	1	NX,XX,GT,LT	entry-time
+pexpireat	write	expire.c#pexpireatCommand	1	NX,XX,GT,LT	absolute-expiry
+pexpiretime	read	expire.c#pexpiretimeCommand	1	-	absolute-expiry
+pfadd	write	hyperloglog.c#pfaddCommand	1	-	hyperloglog
+pfcount	read	hyperloglog.c#pfcountCommand	1..-1 by 1	-	hll-union
+pfmerge	write	hyperloglog.c#pfmergeCommand	1,2..-1 by 1	-	hyperloglog
+phdel	write	t_path_hash.c#phdelCommand	1	-	pathhash
+phget	read	t_path_hash.c#phgetCommand	1	-	pathhash
+phgetall	read	t_path_hash.c#phgetallCommand	1	-	sorted-path-payload
+phmget	read	t_path_hash.c#phmgetCommand	1	FIELDS	pathhash
+phmset	write	t_path_hash.c#phmsetCommand	1	FIELDS	pathhash
+phpathcount	read	t_path_hash.c#phpathcountCommand	1	PREFIX	pathhash
+phpathdel	write	t_path_hash.c#phpathdelCommand	1	WITHSUBPATHS	pathhash
+phpathexists	read	t_path_hash.c#phpathexistsCommand	1	-	pathhash
+phset	write	t_path_hash.c#phsetCommand	1	FNX,FXX,FIELDS	pathhash
+psetex	write	t_string.c#psetexCommand	1	-	entry-time
+pttl	read	expire.c#pttlCommand	1	-	entry-time
+rename	write	db.c#renameCommand	1,2	-	generic
+renamenx	write	db.c#renamenxCommand	1,2	-	generic
+restore	write	cluster.c#restoreCommand	1	REPLACE,ABSTTL,IDLETIME,FREQ	entry-time
+rpop	write	t_list.c#rpopCommand	1	-	list
+rpoplpush	write	t_list.c#rpoplpushCommand	1,2	-	list
+rpush	write	t_list.c#rpushCommand	1	-	list
+rpushx	write	t_list.c#rpushxCommand	1	-	list
+sadd	write	t_set.c#saddCommand	1	-	set
+scard	read	t_set.c#scardCommand	1	-	set
+sdiff	read	t_set.c#sdiffCommand	1..-1 by 1	-	member-order
+sdiffstore	write	t_set.c#sdiffstoreCommand	1,2..-1 by 1	-	set
+set	write	t_string.c#setCommand	1	NX,XX,IFEQ,IFNE,GET,EX,PX,EXAT,PXAT,KEEPTTL	entry-time
+setbit	write	bitops.c#setbitCommand	1	-	bitmap
+setex	write	t_string.c#setexCommand	1	-	entry-time
+setnx	write	t_string.c#setnxCommand	1	-	string
+setrange	write	t_string.c#setrangeCommand	1	-	string
+sinter	read	t_set.c#sinterCommand	1..-1 by 1	-	member-order
+sintercard	read	t_set.c#sinterCardCommand	2 + count@1 by 1	LIMIT	set
+sinterstore	write	t_set.c#sinterstoreCommand	1,2..-1 by 1	-	set
+sismember	read	t_set.c#sismemberCommand	1	XX	set
+smembers	read	t_set.c#sinterCommand	1	-	member-order
+smismember	read	t_set.c#smismemberCommand	1	-	set
+smove	write	t_set.c#smoveCommand	1,2	-	set
+sort	write	sort.c#sortCommand	1,dynamic,dynamic	BY,LIMIT,GET,ASC,DESC,ALPHA,STORE	bounded-sort
+sort_ro	read	sort.c#sortroCommand	1,dynamic	BY,LIMIT,GET,ASC,DESC,ALPHA	bounded-sort
+spop	write	t_set.c#spopCommand	1	-	seeded-pop
+srem	write	t_set.c#sremCommand	1	-	set
+strlen	read	t_string.c#strlenCommand	1	-	string
+substr	read	t_string.c#getrangeCommand	1	-	string
+sunion	read	t_set.c#sunionCommand	1..-1 by 1	-	member-order
+sunionstore	write	t_set.c#sunionstoreCommand	1,2..-1 by 1	-	set
+time	read	server.c#timeCommand	-	-	entry-time
+touch	read	expire.c#touchCommand	1..-1 by 1	-	generic
+ttl	read	expire.c#ttlCommand	1	-	entry-time
+type	read	db.c#typeCommand	1	-	generic
+unlink	write	db.c#unlinkCommand	1..-1 by 1	-	generic
+xadd	write	t_stream.c#xaddCommand	1	NOMKSTREAM,MAXLEN,MINID,=,~,LIMIT,*	stream-id
+xdel	write	t_stream.c#xdelCommand	1	-	stream
+xdelex	write	t_stream.c#xdelexCommand	1	KEEPREF,DELREF,ACKED,IDS	stream
+xinfo|groups	read	t_stream.c#xinfoCommand	2	-	stream-groups
+xlen	read	t_stream.c#xlenCommand	1	-	stream
+xpending	read	t_stream.c#xpendingCommand	1	IDLE	pending-summary
+xrange	read	t_stream.c#xrangeCommand	1	COUNT	stream
+xread	read	t_stream.c#xreadCommand	STREAMS	COUNT,BLOCK,STREAMS	nonblocking-streams
+xrevrange	read	t_stream.c#xrevrangeCommand	1	COUNT	stream
+xsetid	write	t_stream.c#xsetidCommand	1	ENTRIESADDED,MAXDELETEDID	stream
+xtrim	write	t_stream.c#xtrimCommand	1	MAXLEN,MINID,=,~,LIMIT	exact-trim
+zadd	write	t_zset.c#zaddCommand	1	NX,XX,GT,LT,CH,INCR	sorted_set
+zcard	read	t_zset.c#zcardCommand	1	-	sorted_set
+zcount	read	t_zset.c#zcountCommand	1	-	sorted_set
+zdiff	read	t_zset.c#zdiffCommand	2 + count@1 by 1	WITHSCORES	sorted_set
+zdiffstore	write	t_zset.c#zdiffstoreCommand	1,3 + count@2 by 1	-	sorted_set
+zincrby	write	t_zset.c#zincrbyCommand	1	-	sorted_set
+zinter	read	t_zset.c#zinterCommand	2 + count@1 by 1	WEIGHTS,AGGREGATE,SUM,MIN,MAX,WITHSCORES	sorted_set
+zintercard	read	t_zset.c#zinterCardCommand	2 + count@1 by 1	LIMIT	sorted_set
+zinterstore	write	t_zset.c#zinterstoreCommand	1,3 + count@2 by 1	WEIGHTS,AGGREGATE,SUM,MIN,MAX	sorted_set
+zlexcount	read	t_zset.c#zlexcountCommand	1	-	sorted_set
+zmpop	write	t_zset.c#zmpopCommand	2 + count@1 by 1	MIN,MAX,COUNT	sorted_set
+zmscore	read	t_zset.c#zmscoreCommand	1	-	sorted_set
+zpopmax	write	t_zset.c#zpopmaxCommand	1	-	sorted_set
+zpopmin	write	t_zset.c#zpopminCommand	1	-	sorted_set
+zrange	read	t_zset.c#zrangeCommand	1	BYSCORE,BYLEX,REV,LIMIT,WITHSCORES,XX	sorted_set
+zrangebylex	read	t_zset.c#zrangebylexCommand	1	LIMIT,XX	sorted_set
+zrangebyscore	read	t_zset.c#zrangebyscoreCommand	1	WITHSCORES,XX,LIMIT	sorted_set
+zrangestore	write	t_zset.c#zrangestoreCommand	1,2	BYSCORE,BYLEX,REV,LIMIT	sorted_set
+zrank	read	t_zset.c#zrankCommand	1	WITHSCORE	sorted_set
+zrem	write	t_zset.c#zremCommand	1	-	sorted_set
+zremrangebylex	write	t_zset.c#zremrangebylexCommand	1	-	sorted_set
+zremrangebyrank	write	t_zset.c#zremrangebyrankCommand	1	-	sorted_set
+zremrangebyscore	write	t_zset.c#zremrangebyscoreCommand	1	-	sorted_set
+zrevrange	read	t_zset.c#zrevrangeCommand	1	WITHSCORES,XX	sorted_set
+zrevrangebylex	read	t_zset.c#zrevrangebylexCommand	1	LIMIT,XX	sorted_set
+zrevrangebyscore	read	t_zset.c#zrevrangebyscoreCommand	1	WITHSCORES,XX,LIMIT	sorted_set
+zrevrank	read	t_zset.c#zrevrankCommand	1	WITHSCORE	sorted_set
+zscore	read	t_zset.c#zscoreCommand	1	-	sorted_set
+zunion	read	t_zset.c#zunionCommand	2 + count@1 by 1	WEIGHTS,AGGREGATE,SUM,MIN,MAX,WITHSCORES	sorted_set
+zunionstore	write	t_zset.c#zunionstoreCommand	1,3 + count@2 by 1	WEIGHTS,AGGREGATE,SUM,MIN,MAX	sorted_set

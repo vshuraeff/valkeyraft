@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+  workflow_dispatch:
+  pull_request:
+  schedule:
+    - cron: '23 2 * * *'
+    - cron: '47 3 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [check, sim, docker]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+      - if: matrix.script == 'check'
+        run: |
+          cargo install --locked --version 0.22.3 cargo-deny
+          bash ci/monitoring.sh install ~/.cargo/bin
+      - run: bash ci/${{ matrix.script }}.sh
+
+  nightly-sim:
+    if: github.event.schedule == '23 2 * * *'
+    runs-on: ubuntu-24.04
+    # 1979.21 s on four threads at nice 20
+    timeout-minutes: 66
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash ci/sim.sh nightly
+
+  scenarios:
+    if: (github.event_name == 'pull_request' && github.base_ref == 'master') || github.event.schedule == '23 2 * * *'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+      - run: bash ci/scenarios.sh
+        env:
+          TMPDIR: ${{ runner.temp }}
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scenario-logs
+          path: |
+            target/gate/*.log
+            ${{ runner.temp }}/vr-e2e-*/node*.log
+            ${{ runner.temp }}/vr-e2e-*/node*.toml
+
+  deps:
+    if: github.event.schedule == '47 3 * * 1' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo install --locked --version 0.22.3 cargo-deny
+      - run: bash ci/deps.sh advisories
+
+  image:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo fetch --locked
+      - run: cargo gate --base HEAD --full image
+
+  full:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo fetch --locked
+      - run: bash ci/monitoring.sh install ~/.cargo/bin
+      - run: cargo gate --base HEAD --full --slow
+        env:
+          TMPDIR: ${{ runner.temp }}

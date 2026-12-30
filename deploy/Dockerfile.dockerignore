@@ -1,0 +1,12 @@
+**
+!Cargo.toml
+!Cargo.lock
+!LICENSE
+!NOTICE
+!licenses/*
+!ci/notices.sh
+!rust-toolchain.toml
+!crates/*/Cargo.toml
+!crates/*/src/**/*.rs
+!crates/*/src/**/*.lua
+!crates/*/src/**/*.tsv

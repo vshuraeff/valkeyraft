@@ -1,0 +1,1053 @@
+# the rules of `cargo gate`: what a change can affect, and what a green result depends on.
+# paths are relative to the root of the workspace; `*` stays inside one directory, `**` does not.
+# the tests of crates/gate hold this file against the tree: a file without a rule and a filter without a
+# scenario are red.
+
+# the change is the difference between the merge base with this branch and the working tree
+base = "master"
+
+# complete stages for ci/check.sh
+quick = ["fmt", "clippy", "doctest", "unit", "gate-rules", "monitoring", "public", "release-files"]
+
+# inputs of every stage
+everything = ["Cargo.toml", "Cargo.lock", ".cargo/**", "rust-toolchain.toml", "clippy.toml", "rustfmt.toml"]
+
+# files that no test reads, unless a stage names them below. a file that nothing here names is unknown,
+# and an unknown file selects everything
+nothing = [
+    # the standalone leader benchmark has its own lockfile and checks in docs/TESTING.md
+    "bench/raft/**",
+    "docs/**",
+    "assets/*",
+    "README.md",
+    "README.ru.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "CODE_OF_CONDUCT.md",
+    "LICENSE",
+    "licenses/*",
+    "NOTICE",
+    ".gitignore",
+    ".gitattributes",
+    ".github/ISSUE_TEMPLATE/*",
+    ".github/PULL_REQUEST_TEMPLATE.md",
+    ".github/dependabot.yaml",
+    "gate.toml",
+    "deploy/Dockerfile",
+    "deploy/Dockerfile.dockerignore",
+    "deploy/compose.yaml",
+    "deploy/compose.n5.yaml",
+    "deploy/compose.dual.yaml",
+    "deploy/node*.toml",
+    "deploy/n5/*",
+    "deploy/dual/*",
+]
+
+# files that only the tests of their own crate compile: they are no input of a crate that depends on it.
+# a file with one of these names has to be a module under #[cfg(test)]
+tests = [
+    "crates/*/tests/**",
+    "crates/*/src/**/tests.rs",
+    "crates/*/src/**/tests/**",
+    "crates/*/src/testing.rs",
+    "crates/server/src/cluster_tests.rs",
+    "crates/server/src/cluster_tests/**",
+]
+
+# variables of the caller that can change a result: a part of every key
+env = [
+    "CARGO_BUILD_*",
+    "CARGO_ENCODED_RUSTFLAGS",
+    "CARGO_HOME",
+    "CARGO_INCREMENTAL",
+    "CARGO_PROFILE_*",
+    "CARGO_TARGET_*",
+    "DOCKER_*",
+    "PROPTEST_*",
+    "RUSTC*",
+    "RUSTDOC*",
+    "RUSTFLAGS",
+    "RUSTUP_*",
+    "RUST_LOG",
+    "RUST_TEST_*",
+    "VR_E2E_GIVE_WAY",
+    "VR_E2E_LANES",
+]
+
+# all others of these families are removed: those that point a test at something else than this tree or
+# switch a part of it on, and those that `cargo run` sets for the gate itself. a stage that needs one sets
+# it in its `env`
+unset = ["CARGO*", "RUST*", "VR_*"]
+
+# a stage is selected by a change of one of its inputs, and its key holds the content of all of them:
+#   crates  crates whose tests it compiles, with every crate they depend on
+#   uses    crates of which it only runs or links the product, with every crate they depend on
+#   paths   other files
+# `limit_s` ends the stage with all its processes. it is more than three times the measured time of a build
+# and of the stage together, because a build has the lowest priority on a busy host. where a comment beside the
+# stage gives the times of a busy host, it is one and a half times the longest of them or more
+# `program` is the variable that gets the path of the program that the first command builds
+# `before` has commands for some scenarios: each runs in front of the last command when a scenario with this in its
+# name is about to run
+# `each_crate` makes one stage for each crate of the workspace
+# `slow` runs with --full --slow, or by name when an input changed
+
+[[stage]]
+name = "fmt"
+limit_s = 60
+run = ["cargo fmt --check"]
+paths = ["crates/**"]
+
+[[stage]]
+name = "clippy"
+limit_s = 300
+run = ["cargo clippy --offline --locked --workspace --all-targets -- -D warnings"]
+paths = ["crates/**", "deploy/valkey.env", "docs/scripts.md"]
+
+# not `doc`: as a filter that would name the docker stages too
+[[stage]]
+name = "doctest"
+limit_s = 300
+run = ["cargo test --offline --locked --workspace --doc"]
+paths = ["crates/**"]
+
+[[stage]]
+name = "unit"
+# the server took 44 to 200 s at four threads on 27 december 2026, and its build 100 to 200 s before that beside
+# two other builds. the limit is for a test that hangs
+limit_s = 600
+each_crate = true
+run = ["cargo test --offline --locked --package {crate} --tests"]
+
+# this file against the tree: the part of the unit tests of crates/gate that every change can break
+[[stage]]
+name = "gate-rules"
+limit_s = 60
+run = ["cargo test --offline --locked --package valkeyraft-gate -- tests::tree::"]
+crates = ["valkeyraft-gate"]
+paths = ["gate.toml", "crates/**", "ci/**", ".github/workflows/**", "deny.toml"]
+
+[[stage]]
+name = "sim"
+# four threads at nice 20, including the build, 86.5 to 212 s. the limit is for a test that hangs, and a cold
+# build beside two others reached 300 s
+limit_s = 600
+run = ["cargo test --offline --locked --release --package valkeyraft-core --test sim --test links"]
+crates = ["valkeyraft-core"]
+env = { CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS = "true", VR_SIM_SEEDS = "1000" }
+
+[[stage]]
+name = "seeds"
+slow = true
+# four threads at nice 20 on a busy host: 1559 to 1983 s for `sim` and 483 s for `links`, and 290 to 340 s more
+# for the walks of recovered logs. the limit is for a test that hangs
+limit_s = 5000
+run = ["cargo test --offline --locked --release --package valkeyraft-core --test sim --test links simulation_seeds -- --skip simulation_seeds_growth --skip simulation_seeds_promotions --show-output"]
+crates = ["valkeyraft-core"]
+env = { CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS = "true", VR_SIM_AFTER = "1000", VR_SIM_SEEDS = "10000" }
+
+# the walks in which the ring grows
+[[stage]]
+name = "seeds:growth"
+slow = true
+# four threads at nice 20, 1731 to 4071 s on a busy host. the limit is for a test that hangs
+limit_s = 7200
+run = ["cargo test --offline --locked --release --package valkeyraft-core --test sim -- simulation_seeds_growth simulation_seeds_promotions --show-output"]
+crates = ["valkeyraft-core"]
+env = { CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS = "true", VR_SIM_AFTER = "1000", VR_SIM_SEEDS = "10000" }
+
+# both can wait for a measurement of another worktree, which has the host alone
+[[stage]]
+name = "docker:cmd"
+limit_s = 1800
+run = ["cargo test --offline --locked --package valkeyraft-cmd --test valkey -- --ignored"]
+crates = ["valkeyraft-cmd"]
+paths = ["deploy/valkey.conf", "deploy/valkey.env"]
+env = { VR_VALKEY_TEST = "1" }
+
+[[stage]]
+name = "docker:backend"
+limit_s = 1800
+run = ["cargo test --offline --locked --package valkeyraft-backend --test valkey -- --ignored"]
+crates = ["valkeyraft-backend"]
+paths = ["deploy/valkey.conf", "deploy/valkey.env", "crates/server/src/store/batch.rs", "crates/cmd/tests/deadline/forms.rs", "crates/cmd/tests/deadline/script_forms.rs"]
+env = { VR_VALKEY_TEST = "1" }
+
+[[stage]]
+name = "docker:server"
+limit_s = 1800
+run = [
+    "cargo test --offline --locked --package valkeyraft-server --lib cluster_tests::valkey:: -- --ignored",
+    "cargo test --offline --locked --package valkeyraft-server --lib store::tests::valkey:: -- --ignored",
+]
+crates = ["valkeyraft-server"]
+paths = ["deploy/valkey.conf", "deploy/valkey.env"]
+env = { VR_VALKEY_TEST = "1" }
+
+# the alert rules and the series that they fire on. promtool has to be there: without it the stage is red and says
+# where it comes from
+[[stage]]
+name = "monitoring"
+limit_s = 120
+run = ["bash ci/monitoring.sh"]
+paths = ["ci/monitoring.sh", "deploy/monitoring/*.yaml"]
+
+# run the fixtures first, then check the working tree
+[[stage]]
+name = "public"
+limit_s = 60
+run = ["bash ci/public-test.sh", "bash ci/public.sh"]
+all_files = true
+paths = ["ci/public.sh", "ci/public-test.sh"]
+
+[[stage]]
+name = "release-files"
+limit_s = 180
+run = ["bash ci/release-test.sh"]
+paths = ["ci/release.sh", "ci/release-test.sh", "ci/notices.sh", ".github/workflows/release.yaml", "crates/*/Cargo.toml", "LICENSE", "licenses/*", "NOTICE", "deploy/**", "docs/**", "*.md"]
+
+# the cluster runs from the built image, including its readiness probe. a change of the sources alone does not
+# select it: a build takes 3 minutes, and CI makes one on each push to master
+# the second command takes 44 s of 314: its image comes out of the build cache of the first
+[[stage]]
+name = "image"
+limit_s = 2700
+run = ["bash ci/image.sh", "bash ci/compose-files.sh"]
+paths = ["LICENSE", "licenses/*", "NOTICE", "ci/notices.sh", "crates/*/Cargo.toml", "ci/image.sh", "ci/backend-ends.yaml", "ci/upgrade.sh", "ci/compose-files.sh", "deploy/*", "deploy/n5/*", "deploy/dual/*", "Cargo.lock", "rust-toolchain.toml"]
+
+# which scenarios run is said below. their names are added to the last command. all of them one after another
+# took 12 minutes; beside other worktrees a scenario can wait for its lane up to an hour
+[[stage]]
+name = "scenarios"
+limit_s = 3600
+program = "VR_BIN"
+run = [
+    "cargo build --offline --locked --release --package valkeyraft-server --message-format json-render-diagnostics",
+    "cargo test --offline --locked --release --package valkeyraft-check --test e2e -- --ignored --test-threads=100 --show-output --exact",
+]
+# the node once more with another version text, and then the first one again: 31 s in each run, and 12 MB
+before = [{ scenario = "upgrade::", run = "bash ci/second-build.sh" }]
+crates = ["valkeyraft-check"]
+uses = ["valkeyraft-server"]
+paths = ["ci/second-build.sh", "ci/upgrade.sh", "deploy/valkey.conf", "deploy/valkey.env", "deploy/make-certs.sh"]
+# from 1.0.1 on VR_BIN_PREVIOUS names the program out of the image of release n-1 for upgrade::
+env = { VR_E2E = "1" }
+
+# what the unit stage of one crate reads beside its own files and those of its dependencies
+[crate.valkeyraft-backend]
+# every_launch_place_names_the_image_of_the_profile, and the options of crates/cmd/tests that the test of
+# the admitted forms takes over crates/cmd/src/admission_fixtures.rs
+paths = ["crates/**/*.rs", "README.md", "docs/E2E.md", "deploy/compose.yaml", "deploy/compose.n5.yaml", "deploy/compose.dual.yaml", "deploy/valkey.env"]
+
+[crate.valkeyraft-cmd]
+paths = ["docs/scripts.md"]
+
+[crate.valkeyraft-check]
+# upgrade_script.rs, flags_from_valkey_conf, the profile of the backends and the trial CA
+paths = ["ci/upgrade.sh", "deploy/valkey.conf", "deploy/valkey.env", "deploy/make-certs.sh"]
+
+[crate.valkeyraft-testbed]
+# the profile of the backends
+paths = ["deploy/valkey.conf", "deploy/valkey.env"]
+
+[crate.valkeyraft-core]
+opt_in = [
+    # the release sim stage runs these schedules
+    "a_node_that_lives_on_questions_follows_long_claims",
+    "a_ring_with_more_open_entries_than_its_links_hold_comes_back",
+    "a_base_above_the_cursor_of_a_receiver",
+    "cut_links_at_low_rates",
+    "a_cut_link_makes_a_node_that_gives_way_wait_for_the_other_end",
+    "pauses_start_no_revocation",
+    "simulation_seeds_links::graphs_0",
+    "simulation_seeds_links::graphs_1",
+    "simulation_seeds_links::graphs_2",
+    "simulation_seeds_links::graphs_3",
+    "dual::every_graph_of_two_masters_and_an_arbiter",
+    "dual::one_cut_link_of_a_dual_ring",
+    "dual::simulation_seeds_dual::every_state_comes_back_with_the_links",
+    "dual::simulation_seeds_dual::random_graphs",
+    "dual::simulation_seeds_dual::there_and_back_0",
+    "dual::simulation_seeds_dual::there_and_back_1",
+    "dual::simulation_seeds_dual::there_and_back_2",
+    "dual::simulation_seeds_dual::there_and_back_3",
+    "membership::s21_staggered_first_start_0",
+    "membership::s21_staggered_first_start_1",
+    "membership::s21_staggered_first_start_2",
+    "membership::s21_staggered_first_start_3",
+    "membership::s22_seal_five_thousand_own_slots",
+    "one_log::a_first_start_ends_or_can_begin_again",
+    "one_log::a_pair_with_a_lost_disk_decides_nothing",
+    "one_log::a_promotion_keeps_one_log",
+    "one_log::links_with_ends_reach_no_other_logs",
+    "one_log::the_rules_against_an_old_copy_are_needed",
+    "one_log::the_rules_of_a_promotion_are_needed",
+    "one_log::the_rules_of_the_birth_are_needed",
+    "one_log::two_values_need_a_copy_that_no_peer_knows",
+    # no stage runs the large sizes of the model: from 1 to 20 minutes each in release
+    "one_log::large_first_start_of_five",
+    "one_log::large_first_start_with_ends_of_links",
+    "one_log::large_first_start_with_two_directories_each",
+    "one_log::large_promotion_with_a_copy",
+    "one_log::large_slot_with_a_copy",
+    "one_log::large_slot_with_a_promotion",
+    # red until a heartbeat overtakes the values that wait on a link
+    "a_ring_on_very_slow_links_comes_back",
+]
+
+[crate.valkeyraft-server]
+# metrics::tests::monitoring compares them with what a node exports, and the operator guide with the node, the
+# alerts and the list of C9 in decisions.md. config::tests reads the page of the settings
+paths = ["deploy/monitoring/*", "deploy/make-certs.sh", "docs/operations/*", "docs/decisions.md"]
+# release measurements
+opt_in = ["monitor::tests::monitor_release_encode_cost", "pinned::tests::monitor_release_batch_cost", "node::blocking::tests::costs::offline_actor_costs", "node::cut::tests::a_cut_of_a_million_slots_holds_the_actor_for_milliseconds", "client::blocking::tests::offline_initial_stream_reads", "store::tests::touches::measure_the_table_beside_the_exact_index"]
+
+# the scenarios: tests of `root` and of the modules in the directory beside it. a scenario is in the tier
+# `gate` unless one of the lists names it.
+#   gate     runs when an area below selects it, and with --full
+#   slow     runs when an area names it by a filter other than `*`, and with --full --slow, which is the run
+#            before a landing on master and before a release
+#   harness  runs when the harness changes, and with --full --slow
+#   opt_in   never runs here
+# a changed scenario runs by itself, without an area
+[scenarios]
+root = "crates/check/tests/e2e.rs"
+# for each change of the product
+smoke = ["g7_clients", "g3_convergence_with_the_background_reap"]
+slow = [
+    # the deadline for a real feed connection takes about 40 s
+    "lifecycle::rest::a_failed_feed_keeps_the_install_for_the_next_start",
+    # the limits of 60 s that it proves are those of the product
+    "subscribers::b4_stalled_subscribers_release_their_slots",
+    # a real load that takes longer than two opens of a node, three times
+    "loading::a9_a_backend_that_loads_slowly_is_waited_for",
+    "loading::a9_a_waiting_node_outlives_a_slow_load",
+    # four queues in turn, each with a load of 6 s
+    "transaction_replies::queue_followers_keep_the_same_contents_after_a_bounded_single_client_run",
+    # 30 s of the product with a silent backend, and two replays
+    "admin::ops2_a_silent_backend_shows_under_a_node_and_in_a_replay",
+    # 20 stops of 2 s each. the one in `gate` has the mode whose writes only a drain keeps
+    "drain::ops4_stops_lose_nothing_quorum",
+    "drain::ops4_stops_lose_nothing_full",
+    # its near relation in `gate` has the subscribers on the node that takes the writes; 230 cases, 23 to 33 s
+    "revocation::b6_acl_writes_close_the_same_subscribers_on_another_node",
+    # they have the host alone
+    "g5_latency",
+    "g5_latency_tls",
+    "client_tls::g5_latency_client_tls",
+    "g5_latency_without_fsync",
+    # dedicated runs with two delay maps, sustained writers, expiry and repeated restarts
+    "wan::g5_give_way_one",
+    "wan::g5_give_way_all",
+    "wan::wan_one_writer",
+    "wan::wan_all_writers",
+    "wan::wan_far_stall",
+    "wan::wan_far_writer",
+    "wan::wan_slow_far_writer",
+    "wan::wan_reap",
+    "wan::wan_crash",
+    "wan::wan_dual",
+    # each has a near relation in `gate`: the two other cuts of g2, the RDB load before a start,
+    # the contradiction with a record, the convergence with the background reap
+    "g2_failpoint_after_propose_persist",
+    "persist::a9_rdb_reload_under_a_running_node",
+    "lost_log::a9_backends_that_shortened_logs_contradict_are_kept_without_a_record",
+    "g3_convergence_async",
+    "g3_convergence_quorum",
+    "g3_convergence_full",
+]
+harness = [
+    "apply::short_replay",
+    "apply::short_live",
+    "harness_a_native_that_cannot_start_is_removed",
+    "harness_a_backend_reaches_the_feed_address",
+    "harness_partial_start_cleans_only_its_own",
+    "harness_convergence_tool",
+    "harness_occupied_first_name_survives",
+    "harness_leftovers_are_found",
+    "kept::harness_a_kept_backend_starts_empty_whatever_happened_to_it",
+    "kept::harness_a_lease_lasts_as_long_as_a_process_that_shares_it",
+    "membership::harness_a_red_cluster_of_five_leaves_nothing",
+    "membership::harness_a_killed_cluster_of_five_leaves_no_container",
+]
+harness_paths = ["crates/check/**", "crates/testbed/**", "deploy/valkey.conf", "deploy/valkey.env", "gate.toml"]
+opt_in = [
+    "reap::b8_measure_200k_keys",
+    "lifecycle::c8_measure_a_take_of_a_million_keys",
+    "apply::measure_replay",
+    "apply::measure_live",
+    "dual::measure_latency",
+]
+# measurements: green ones run again
+measurements = ["g5_latency", "g5_latency_without_fsync", "g5_latency_tls", "client_tls::g5_latency_client_tls"]
+# set to 1 when a person names what to run: the scenarios of that run get the next free lane
+by_name = "VR_E2E_FILTERED"
+
+# an area: files of the product or of the harness, and what runs when one of them changes. a file can
+# stand in several. a filter is a part of the full name of a scenario, and `*` is the whole tier `gate`.
+#
+# to give a new file its area, find out which scenarios run it: names mislead (only b6_a_mistyped_password
+# runs all of monitor.rs). this table was made from the lines of the node that each scenario ran, in a
+# build with -C instrument-coverage. for every file its scenarios ran 91 % or more of the lines
+# that all scenarios together ran, and for most files all of them.
+
+[[area]]
+name = "the ground that everything stands on"
+paths = [
+    "crates/proto/Cargo.toml",
+    "crates/core/Cargo.toml",
+    "crates/resp/Cargo.toml",
+    "crates/cmd/Cargo.toml",
+    "crates/backend/Cargo.toml",
+    "crates/server/Cargo.toml",
+    "crates/proto/src/**",
+    "crates/backend/src/lib.rs",
+    "crates/backend/src/profile.rs",
+    "crates/server/src/api.rs",
+    "crates/server/src/lib.rs",
+    "crates/server/src/log.rs",
+    "crates/server/src/main.rs",
+    "crates/check/Cargo.toml",
+    "crates/check/src/lib.rs",
+    "crates/check/src/client.rs",
+    "crates/check/src/cluster.rs",
+    "crates/check/src/converge.rs",
+    "crates/check/src/supervisor.rs",
+    "crates/check/src/bin/node-supervisor.rs",
+    "crates/testbed/Cargo.toml",
+    "crates/testbed/src/**",
+    "deploy/valkey.conf",
+    "deploy/valkey.env",
+]
+scenarios = ["*"]
+
+# the unit stage of the crate runs them, and the harness tier follows every file of the crate
+[[area]]
+name = "tests beside the scenarios"
+paths = [
+    "crates/check/tests/supervisor.rs",
+    "crates/check/tests/upgrade_script.rs",
+    "crates/check/tests/upgrade_script/timeout",
+    "crates/cmd/src/admission_fixtures.rs",
+]
+scenarios = []
+
+[[area]]
+name = "histories and their checks"
+paths = ["crates/check/src/check.rs", "crates/check/src/history.rs", "crates/check/src/workload.rs"]
+scenarios = [
+    "g2_crash",
+    "g2_failpoint_after_wal",
+    "g2_failpoint_after_exec",
+    "g3_convergence_with",
+    "g4_histories",
+    "g6_",
+    "large_requests::",
+]
+
+[[area]]
+name = "latency"
+paths = ["crates/check/src/latency.rs", "crates/server/src/hello.rs", "crates/server/src/transport.rs", "crates/server/src/transport/members.rs", "crates/server/src/transport/seeds.rs", "crates/server/src/wal.rs", "crates/server/src/tls.rs", "crates/server/src/tls/reload.rs", "deploy/make-certs.sh"]
+scenarios = ["g5_", "drain::peer_tls_"]
+
+[[area]]
+name = "client TLS"
+paths = [
+    "crates/server/src/client/socket.rs",
+    "crates/server/src/client/relay.rs",
+    "crates/server/src/client.rs",
+    "crates/server/src/config.rs",
+    "crates/server/src/tls.rs",
+    "crates/server/src/tls/reload.rs",
+    "deploy/make-certs.sh",
+]
+scenarios = ["client_tls::"]
+
+[[area]]
+name = "order, crash and quorum"
+paths = [
+    "crates/core/src/**",
+    "crates/server/src/node.rs",
+    "crates/server/src/proposal.rs",
+    "crates/server/src/hello.rs",
+    "crates/server/src/node/lives.rs",
+    "crates/server/src/transport.rs",
+    "crates/server/src/transport/members.rs",
+    "crates/server/src/transport/seeds.rs",
+]
+scenarios = [
+    "g2_",
+    "wan::wan_crash",
+    "g3_",
+    "g4_",
+    "g6_",
+    "membership::m_seed_discovery_recovers_a_link_with_peer_tls",
+    "ops19_an_empty_directory",
+    "a14_",
+    "a8_",
+    "a9_one_lost_wal",
+    "a9_all_nodes",
+    "a9_node_restart",
+    "b8_the_next_node",
+    "b6_no_sign_in",
+    "b6_buffered",
+    "b6_signed_out",
+    "tracking_quorum::",
+    "watch::",
+    "b6_a_mistyped",
+]
+
+[[area]]
+name = "the node actor"
+paths = ["crates/server/src/node.rs"]
+scenarios = [
+    "b4_own_messages",
+    "a9_a_backend_emptied",
+    "c2_persistence_stops",
+    "b6_acl_after",
+    "b8_renewed",
+    "b8_expired",
+    "a9_read_waits",
+    "a9_a_backend_replaced",
+    "b6_a_rule_that_ends",
+    "large_requests::",
+    "lifecycle::c12_a_node_killed",
+]
+
+[[area]]
+name = "the log on disk"
+paths = [
+    "crates/server/src/wal.rs",
+    "crates/server/src/wal/power.rs",
+    "crates/server/src/node/wal.rs",
+    "crates/server/src/node/wal/group.rs",
+    "crates/server/src/node/wal/recovery.rs",
+    "crates/server/src/failpoints.rs",
+]
+scenarios = ["g2_", "recovery::", "lost_log::", "a9_node_restart", "a9_all_nodes", "b6_a_rule_that_ends"]
+
+[[area]]
+name = "what the admin listener says"
+paths = [
+    "crates/server/src/admin_http.rs",
+    "crates/server/src/metrics.rs",
+    "crates/server/src/status.rs",
+    "crates/server/src/node/admin.rs",
+    "crates/server/src/node/arbiter.rs",
+]
+scenarios = ["admin::ops2_", "lost_log::a9_lost_wal", "apply::mixed_cluster"]
+
+[[area]]
+name = "two masters and an arbiter"
+paths = [
+    "crates/core/src/arbiter.rs",
+    "crates/server/src/node/arbiter.rs",
+    "crates/server/src/node/change.rs",
+]
+scenarios = ["dual::"]
+
+[[area]]
+name = "the question of a rollout, and the look at a log directory"
+paths = [
+    "crates/server/src/rollout.rs",
+    "crates/server/src/admin_http.rs",
+    "crates/server/src/status.rs",
+    "crates/server/src/node.rs",
+    "crates/server/src/node/admin.rs",
+    "crates/server/src/node/wal/info.rs",
+    "crates/server/src/wal.rs",
+]
+scenarios = ["rollout::"]
+
+[[area]]
+name = "what the actor and the store tell the admin listener"
+paths = ["crates/server/src/node.rs", "crates/server/src/store.rs"]
+scenarios = ["admin::ops2_a_reason_"]
+
+[[area]]
+name = "the stop of a node"
+paths = ["crates/server/src/drain.rs", "crates/server/src/node/drain.rs"]
+scenarios = ["drain::"]
+
+[[area]]
+name = "a rolling upgrade"
+paths = [
+    "ci/second-build.sh",
+    "ci/upgrade.sh",
+    "crates/server/src/drain.rs",
+    "crates/server/src/hello.rs",
+    "crates/server/src/node/drain.rs",
+    "crates/server/src/rollout.rs",
+]
+scenarios = ["upgrade::"]
+
+[[area]]
+name = "what each part does in a stop"
+paths = [
+    "crates/server/src/client.rs",
+    "crates/server/src/node.rs",
+    "crates/server/src/store.rs",
+    "crates/server/src/transport.rs",
+    "crates/server/src/transport/members.rs",
+    "crates/server/src/transport/seeds.rs",
+    "crates/server/src/wal.rs",
+]
+scenarios = ["drain::ops4_stops_lose_nothing_async", "drain::ops4_a_paused_backend", "drain::ops4_only_an_open_slot"]
+
+[[area]]
+name = "a base file that a node takes of its backend"
+paths = [
+    "crates/server/src/backup.rs",
+    "crates/server/src/basefile.rs",
+    "crates/server/src/node/admin.rs",
+    "crates/server/src/node/cut.rs",
+    "crates/server/src/status/bases.rs",
+    "crates/server/src/store/cut.rs",
+    "crates/server/src/store/history.rs",
+    "crates/server/src/store/open.rs",
+    "crates/server/src/store/schedule.rs",
+    "crates/server/src/store/take.rs",
+    "crates/server/src/store/watch.rs",
+    "crates/backend/src/feed.rs",
+    "crates/backend/src/snapshot.rs",
+]
+scenarios = ["lifecycle::"]
+
+[[area]]
+name = "offline restore and salvage"
+paths = [
+    "crates/server/src/restore.rs",
+    "crates/server/src/node/wal/restore.rs",
+    "crates/server/src/node/wal/info.rs",
+    "crates/server/src/node/wal/group.rs",
+    "crates/server/src/node/wal.rs",
+    "crates/server/src/store/identity.rs",
+    "crates/server/src/wal.rs",
+]
+scenarios = ["lifecycle::c14_restore", "lifecycle::rest::restore_needs"]
+
+[[area]]
+name = "a base file of a peer"
+paths = [
+    "crates/server/src/node/donor.rs",
+    "crates/server/src/node/fetch.rs",
+    "crates/server/src/node/install.rs",
+    "crates/server/src/status/fetches.rs",
+    "crates/server/src/store/install.rs",
+    "crates/server/src/transfer.rs",
+    "crates/server/src/transport/transfer.rs",
+]
+scenarios = ["lifecycle::a9b_a_slot_stays", "lifecycle::c11", "lifecycle::c12", "lifecycle::rest::quorum_during", "lifecycle::rest::a_log_only", "lifecycle::rest::a_failed_feed"]
+
+[[area]]
+name = "a backend that is rebuilt, loads or is replaced"
+paths = [
+    "crates/server/src/basefile.rs",
+    "crates/server/src/store.rs",
+    "crates/server/src/store/batch.rs",
+    "crates/server/src/store/history.rs",
+    "crates/server/src/store/identity.rs",
+    "crates/server/src/store/open.rs",
+    "crates/server/src/store/recovery.rs",
+    "crates/backend/src/applier.rs",
+    "crates/backend/src/applier/own.rs",
+    "crates/backend/src/applier/reaps.rs",
+    "crates/backend/src/applier/silent.rs",
+    "crates/backend/src/applier/record.lua",
+    "crates/backend/src/conn.rs",
+    "crates/backend/src/exposure.rs",
+    "crates/backend/src/feed.rs",
+    "crates/backend/src/rdb.rs",
+    "crates/backend/src/snapshot.rs",
+]
+scenarios = [
+    "persist::",
+    "lost_log::",
+    "recovery::a8",
+    "recovery::c9",
+    "lifecycle::rest::three_foreign",
+    "lifecycle::a9b_",
+    "loading::",
+    "b4_backend_rebuild",
+    "b4_a_subscriber_never",
+    "b4_an_entry_in_flight",
+    "b6_acl_after",
+    "b6_an_acl_write",
+    "a9_read_waits",
+]
+
+[[area]]
+name = "what the store applies"
+paths = [
+    "crates/server/src/store.rs",
+    "crates/server/src/store/history.rs",
+    "crates/backend/src/applier.rs",
+    "crates/backend/src/applier/reaps.rs",
+    "crates/backend/src/applier/silent.rs",
+    "crates/backend/src/applier/record.lua",
+    "crates/backend/src/flagged.rs",
+    "crates/cmd/src/reply.rs",
+]
+scenarios = [
+    "g3_",
+    "g2_failpoint_after_exec",
+    "apply::mixed_cluster",
+    "reap::",
+    "watch::",
+    "watch_edges::",
+    "b4_messages",
+    "b4_own_messages",
+    "b6_acl_writes_close",
+    "b6_a_revocation",
+    "b6_a_mistyped",
+    "b6_rings",
+    "b5_tracking_reap",
+    "b5_tracking_invalidates",
+]
+
+[[area]]
+name = "replies only where a client waits"
+paths = [
+    "crates/server/src/node.rs",
+    "crates/server/src/store.rs",
+    "crates/server/src/store/recovery.rs",
+    "crates/backend/src/applier.rs",
+    "crates/backend/src/applier/reaps.rs",
+    "crates/backend/src/applier/silent.rs",
+    "crates/backend/src/applier/record.lua",
+    "crates/backend/src/conn.rs",
+    "crates/cmd/src/normalize.rs",
+    "crates/cmd/src/reply.rs",
+    "crates/cmd/src/spop.rs",
+    "crates/cmd/src/spop_legacy.lua",
+    "crates/cmd/src/spop_legacy_reply.lua",
+]
+scenarios = ["transaction_replies::", "b5_tracking_never_names_the_receipts", "spop::"]
+
+# the texts of the helper are also in "commands", its paths through the applier in the area above
+[[area]]
+name = "SPOP and its candidates"
+paths = [
+    "crates/cmd/src/spop.rs",
+    "crates/cmd/src/spop_legacy.lua",
+    "crates/cmd/src/spop_legacy_reply.lua",
+    "crates/backend/src/hints.rs",
+    "crates/server/src/client/spop.rs",
+    "crates/server/src/client/exec.rs",
+    "crates/server/src/monitor.rs",
+    "crates/server/src/client/commandlog.rs",
+    "crates/server/src/node.rs",
+    "crates/server/src/proposal.rs",
+]
+scenarios = ["spop::"]
+
+[[area]]
+name = "ordered scripts"
+paths = [
+    "crates/backend/src/script.rs",
+    "crates/backend/src/applier.rs",
+    "crates/backend/src/applier/reaps.rs",
+    "crates/backend/src/applier/silent.rs",
+    "crates/cmd/src/script.rs",
+    "crates/cmd/src/script/**",
+    "crates/cmd/src/normalize.rs",
+    "crates/cmd/src/table.rs",
+    "crates/proto/src/script.rs",
+    "crates/server/src/client/script.rs",
+    "crates/server/src/client/exec.rs",
+    "crates/server/src/store.rs",
+    "crates/server/src/store/watch.rs",
+]
+scenarios = ["scripts::", "transaction_replies::guarded_script", "lost_log::a9_a_backend_emptied", "spop::sp1_scripts_and_clients"]
+
+[[area]]
+name = "WATCH and EXEC"
+paths = ["crates/server/src/client/exec.rs", "crates/server/src/store/watch.rs"]
+scenarios = [
+    "watch::",
+    "watch_edges::",
+    "b8_watch",
+    "b7_writes_see_an_expired",
+    "b5_exec",
+    "b5_tracking_exec",
+    "b5_ct2",
+    "b5_tracking_invalidates",
+    "b6_an_acl_write",
+    "b6_acl_log_in_exec",
+    "b6_rings",
+    "b6_sort",
+    "b6_a_mistyped",
+    "b4_own_messages",
+]
+
+# the order of the nodes also says which one looks for expired keys
+[[area]]
+name = "a node that gives way"
+paths = ["crates/core/src/ahead.rs", "crates/server/src/node/order.rs", "crates/server/src/status/order.rs"]
+scenarios = ["reap::", "wan::"]
+
+[[area]]
+name = "background reap"
+paths = ["crates/server/src/reap.rs", "crates/server/src/node/reap.rs"]
+scenarios = ["reap::", "wan::wan_reap", "b5_tracking_reap", "g3_convergence_with", "watch_edges::"]
+
+[[area]]
+name = "clock admission"
+paths = [
+    "crates/check/tests/e2e/clock.rs",
+    "crates/core/src/config.rs",
+    "crates/core/src/lib.rs",
+    "crates/server/src/clock.rs",
+    "crates/server/src/config.rs",
+    "crates/server/src/failpoints.rs",
+    "crates/server/src/lib.rs",
+    "crates/server/src/metrics.rs",
+    "crates/server/src/node.rs",
+    "crates/server/src/node/admin.rs",
+    "crates/server/src/node/reap.rs",
+    "crates/server/src/proposal.rs",
+    "crates/server/src/reap.rs",
+    "crates/server/src/status.rs",
+    "crates/server/src/transport.rs",
+    "crates/server/src/transport/members.rs",
+    "crates/server/src/transport/seeds.rs",
+]
+scenarios = ["clock::"]
+
+[[area]]
+name = "commands"
+paths = [
+    "crates/cmd/src/deadline.rs",
+    "crates/cmd/src/lib.rs",
+    "crates/cmd/src/table.rs",
+    "crates/cmd/src/normalize.rs",
+    "crates/cmd/src/options.rs",
+    "crates/cmd/src/reply.rs",
+    "crates/cmd/src/spop.rs",
+    "crates/cmd/src/spop_legacy.lua",
+    "crates/cmd/src/spop_legacy_reply.lua",
+]
+scenarios = [
+    "g3_convergence_with",
+    "g4_",
+    "pathhash::",
+    "watch_edges::",
+    "b8_expired",
+    "b8_renewed",
+    "b6_sort",
+    "b6_channel",
+    "b6_a_mistyped",
+    "b6_rings",
+    "b5_admin",
+    "b5_ct2",
+    "b5_exec",
+    "b5_tracking_invalidates",
+    "b5_monitor",
+    "b4_subscribed",
+    "b4_own_messages",
+    "a9_a_backend_emptied",
+]
+
+[[area]]
+name = "blocking commands and WAIT"
+paths = [
+    "crates/check/tests/e2e/blocking.rs",
+    "crates/cmd/src/block.rs",
+    "crates/cmd/src/block/**",
+    "crates/cmd/src/lib.rs",
+    "crates/cmd/src/normalize.rs",
+    "crates/cmd/src/options.rs",
+    "crates/cmd/src/table.rs",
+    "crates/server/src/client.rs",
+    "crates/server/src/client/blocking.rs",
+    "crates/server/src/client/exec.rs",
+    "crates/server/src/client/input.rs",
+    "crates/server/src/node.rs",
+    "crates/server/src/node/blocking.rs",
+    "crates/server/src/proposal.rs",
+    "crates/server/src/store.rs",
+]
+scenarios = ["blocking::", "scripts::wait_counts_from_a_script_write"]
+
+[[area]]
+name = "users and permissions"
+paths = [
+    "crates/cmd/src/acl.rs",
+    "crates/cmd/src/acl/rules.rs",
+    "crates/backend/src/acl.rs",
+    "crates/server/src/auth.rs",
+    "crates/server/src/client/auth.rs",
+]
+scenarios = [
+    "auth::",
+    "acl_rules::",
+    "revocation::",
+    "subscribers::b6_",
+    "b7_acl",
+    "large_requests::",
+    "b4_an_entry_in_flight",
+    "b5_ct2",
+]
+
+[[area]]
+name = "the control socket"
+paths = ["crates/server/src/control.rs", "crates/server/src/config.rs"]
+scenarios = ["b6_recover_access"]
+
+[[area]]
+name = "who loses a subscription"
+paths = ["crates/cmd/src/glob.rs", "crates/server/src/store/revoke.rs"]
+scenarios = ["revocation::", "subscribers::b6_", "b6_rings"]
+
+[[area]]
+name = "the session of a client"
+paths = ["crates/server/src/client.rs", "crates/server/src/client/input.rs", "crates/server/src/client/socket.rs"]
+scenarios = [
+    "auth::",
+    "acl_rules::",
+    "client_admin::",
+    "pubsub::",
+    "b4_own_messages",
+    "b4_a_kept",
+    "b4_an_entry_in_flight",
+    "revocation::",
+    "subscribers::b6_",
+    "tracking_quorum::",
+    "watch::",
+    "watch_edges::",
+    "fences::",
+    "large_requests::",
+    "pathhash::",
+]
+
+[[area]]
+name = "parser and encoder"
+paths = ["crates/resp/src/**"]
+scenarios = [
+    "large_requests::",
+    "acl_rules::",
+    "b4_own_messages",
+    "b4_the_memory",
+    "pubsub::",
+    "b6_authentication",
+    "b6_rings",
+    "b5_ct2",
+    "b5_admin",
+    "g3_convergence_with",
+]
+
+[[area]]
+name = "CLIENT and what a node answers itself"
+paths = ["crates/server/src/client/admin.rs", "crates/server/src/client/local.rs"]
+scenarios = ["client_admin::", "b4_subscribed", "b6_a_mistyped"]
+
+[[area]]
+name = "RING"
+paths = ["crates/server/src/node/admin.rs"]
+scenarios = [
+    "g2_failpoint_after_exec",
+    "g6_",
+    "b6_signed_out",
+    "b6_buffered",
+    "b6_a_mistyped",
+    "large_requests::",
+]
+
+[[area]]
+name = "MONITOR and the command logs"
+paths = [
+    "crates/server/src/monitor.rs",
+    "crates/server/src/client/monitor.rs",
+    "crates/server/src/client/commandlog.rs",
+]
+scenarios = ["b6_a_mistyped", "b5_monitor", "b5_admin", "b5_ct2"]
+
+[[area]]
+name = "client tracking"
+paths = [
+    "crates/server/src/client/tracking.rs",
+    "crates/server/src/pinned.rs",
+    "crates/server/src/pinned/**",
+    "crates/server/src/private_keys.rs",
+    "crates/backend/src/pinned.rs",
+]
+scenarios = ["client_admin::", "tracking_quorum::"]
+
+[[area]]
+name = "pub/sub"
+paths = [
+    "crates/server/src/client/pubsub.rs",
+    "crates/server/src/pinned.rs",
+    "crates/server/src/pinned/mark.rs",
+    "crates/server/src/pinned/output.rs",
+    "crates/server/src/private_keys.rs",
+    "crates/server/src/client/relay.rs",
+    "crates/backend/src/pinned.rs",
+]
+scenarios = [
+    "pubsub::",
+    "b4_own_messages",
+    "b4_the_private",
+    "b4_a_kept",
+    "b4_an_entry",
+    "b4_a_subscriber_never",
+    "b4_the_memory",
+    "subscribers::b6_",
+    "revocation::",
+    "b6_a_mistyped",
+    "b5_ct2",
+    "b5_exec",
+    "b5_tracking_invalidates",
+    "tracking_quorum::",
+    "a9_a_backend_emptied",
+]
+
+[[area]]
+name = "subscribers that do not read"
+paths = [
+    "crates/server/src/pinned.rs",
+    "crates/server/src/pinned/output.rs",
+    "crates/server/src/client/relay.rs",
+    "crates/backend/src/pinned.rs",
+]
+scenarios = ["b4_stalled"]
+
+[[area]]
+name = "private names"
+paths = ["crates/server/src/private_keys.rs"]
+scenarios = ["b6_sort", "watch_edges::", "b6_a_mistyped"]
+
+[[area]]
+name = "reads"
+paths = ["crates/backend/src/pool.rs", "crates/backend/src/flagged.rs"]
+scenarios = [
+    "g4_",
+    "a9_read_waits",
+    "b5_monitor",
+    "b6_sort",
+    "lost_log::a9_a_backend_emptied",
+    "b4_pinned_read",
+]
+
+[[area]]
+name = "a cluster larger than three"
+paths = [
+    "crates/check/tests/e2e/membership.rs",
+    "crates/core/src/peers.rs",
+    "crates/server/src/client/members.rs",
+    "crates/server/src/config.rs",
+    "crates/server/src/node/change.rs",
+    "crates/server/src/transport/members.rs",
+    "crates/server/src/transport/probe.rs",
+]
+scenarios = [
+    "membership::",
+    "lifecycle::c14_restore_of_one_from_a_kept_backend",
+    "lifecycle::rest::a_lost_log_needs_a_new_id_and_an_empty_backend",
+]
+
+[[area]]
+name = "the configuration of a node"
+paths = ["crates/server/src/config.rs"]
+scenarios = ["acl_rules::", "b6_authentication", "g6_", "a9_node_restart"]

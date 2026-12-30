@@ -1,0 +1,28 @@
+# ci/image.sh only. the first pair uses tcp on its private network. no restart can hide a failed recovery.
+services:
+  valkey-0:
+    command: ["valkey-server", "/etc/valkey/valkey.conf", "--port", "6379", "--protected-mode", "no"]
+    restart: "no"
+  valkeyraft-0:
+    configs: [tcp-node]
+    command: ["--config", "/tcp-node"]
+    restart: "no"
+
+configs:
+  tcp-node:
+    content: |
+      cluster_name = "compose"
+      allow_insecure = ["peers", "clients", "backend"]
+      node_id = 0
+      client_addr = "0.0.0.0:7000"
+      peer_addr = "0.0.0.0:7100"
+      backend_addr = "valkey-0:6379"
+      feed_listen = "feed-0:0"
+      feed_advertise = "feed-0"
+      admin_addr = "127.0.0.1:7200"
+      wal_dir = "/data/wal"
+      members = [
+        {id = 0, addr = "valkeyraft-0:7100"},
+        {id = 1, addr = "valkeyraft-1:7100"},
+        {id = 2, addr = "valkeyraft-2:7100"},
+      ]

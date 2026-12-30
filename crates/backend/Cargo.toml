@@ -1,0 +1,23 @@
+[package]
+name = "valkeyraft-backend"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+valkeyraft-proto.workspace = true
+valkeyraft-resp.workspace = true
+valkeyraft-cmd.workspace = true
+bytes.workspace = true
+tokio.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+rustix = { version = "1.1", features = ["net"] }
+
+[dev-dependencies]
+valkeyraft-testbed.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+tracing-subscriber.workspace = true
+valkeyraft-cmd = { workspace = true, features = ["admission-fixtures"] }

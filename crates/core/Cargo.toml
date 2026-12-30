@@ -1,0 +1,18 @@
+[package]
+name = "valkeyraft-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+valkeyraft-proto.workspace = true
+serde.workspace = true
+bytes.workspace = true
+# the lineage of a birth list, the same on the server and in the simulator
+sha2.workspace = true
+
+[dev-dependencies]
+# round-trips every simulated message and wal record through the wire encoding the server uses
+postcard.workspace = true

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/vshuraeff/valkeyraft/security/advisories/new
+    about: In private. Only you and the maintainers can read the report. Do not open an issue for it.

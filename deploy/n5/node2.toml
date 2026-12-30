@@ -1,0 +1,20 @@
+# node 2 of the demo with five nodes (deploy/compose.n5.yaml). deploy/node0.toml explains each setting, and one
+# that is not here has its default
+cluster_name = "compose-n5"
+allow_insecure = ["peers", "clients"]
+node_id = 2
+client_addr = "0.0.0.0:7000"
+peer_addr = "0.0.0.0:7100"
+admin_addr = "127.0.0.1:7200"
+backend_addr = "unix:/run/valkeyraft/valkey.sock"
+wal_dir = "/data/wal"
+feed_listen = "feed-2:0"
+feed_advertise = "feed-2"
+# the same list on all nodes, including this one
+members = [
+    {id = 0, addr = "valkeyraft-0:7100"},
+    {id = 1, addr = "valkeyraft-1:7100"},
+    {id = 2, addr = "valkeyraft-2:7100"},
+    {id = 3, addr = "valkeyraft-3:7100"},
+    {id = 4, addr = "valkeyraft-4:7100"},
+]

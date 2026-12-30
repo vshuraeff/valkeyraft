@@ -1,0 +1,23 @@
+ValkeyRaft
+Copyright (c) The ValkeyRaft authors
+
+ValkeyRaft is not affiliated with the Valkey project, and the Valkey project
+does not endorse it.
+
+The Valkey server is not a part of this repository. ValkeyRaft runs it as a
+separate program. Valkey has its own licence: https://github.com/valkey-io/valkey
+
+Some code of ValkeyRaft is ported from other projects and stays under their
+licences. A comment at each place names what it comes from. The rest is under
+the MIT licence, see LICENSE.
+
+- From Valkey 9.2.2, under licenses/LICENSE-VALKEY (BSD-3-Clause):
+  crates/cmd/src/glob.rs, crates/cmd/src/acl/rules.rs, and functions in
+  crates/cmd/src/acl.rs, crates/cmd/src/lib.rs, crates/cmd/src/normalize.rs,
+  crates/cmd/src/script/preamble.lua and crates/resp/src/request.rs.
+  The table of commands, the texts of errors and the order in which options
+  are checked follow Valkey in other files too.
+- From Lua 5.1.5, Lua CJSON and lua-cmsgpack, under licenses/LICENSE-LUA (MIT):
+  functions in crates/cmd/src/script/preamble.lua and
+  crates/cmd/src/script/pattern_budget.lua. The priorities of the operators in
+  crates/cmd/src/script/transform.lua are those of Lua.

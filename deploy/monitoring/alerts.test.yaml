@@ -1,0 +1,1010 @@
+# series for the rules of alerts.yaml: each fault raises its alerts and no others, and a healthy cluster raises none.
+# `bash ci/monitoring.sh` runs them. names and labels are those that a node exports, and a unit test of
+# valkeyraft-server compares them. what a node does not export in a state is not here: no value of the actor before
+# its first turn, no age of a rebuild when none runs.
+# faults happen to n0. n1 stands for all other nodes, which look alike. a sample comes every 15 s
+rule_files: [alerts.yaml]
+evaluation_interval: 15s
+tests:
+  - name: base space, audit finding, proof and excess slots before and after the first take
+    interval: 15s
+    input_series:
+      - {series: 'valkeyraft_base_log_slots{job="valkeyraft",instance="n0",cluster="east"}', values: '201x40 200'}
+      - {series: 'valkeyraft_base_log_slots_threshold{job="valkeyraft",instance="n0",cluster="east"}', values: '100x41'}
+      - {series: 'valkeyraft_base_log_slots{job="valkeyraft",instance="n1",cluster="east"}', values: '400x41'}
+      - {series: 'valkeyraft_base_log_slots_threshold{job="valkeyraft",instance="n1",cluster="east"}', values: '100x41'}
+      - {series: 'valkeyraft_base_log_slots_peak{job="valkeyraft",instance="n1",cluster="east"}', values: '200x41'}
+      - {series: 'valkeyraft_base_log_slots{job="valkeyraft",instance="n2",cluster="east"}', values: '401x40 400'}
+      - {series: 'valkeyraft_base_log_slots_threshold{job="valkeyraft",instance="n2",cluster="east"}', values: '100x41'}
+      - {series: 'valkeyraft_base_log_slots_peak{job="valkeyraft",instance="n2",cluster="east"}', values: '200x41'}
+      - {series: 'valkeyraft_feed_proven{job="valkeyraft",instance="n0",cluster="east"}', values: '0x40 1'}
+      - {series: 'valkeyraft_base_dir_free_files{job="valkeyraft",instance="n0",cluster="east"}', values: '0.999 1x40'}
+      - {series: 'valkeyraft_base_tight_total{job="valkeyraft",instance="n1",cluster="east"}', values: '0 1x40'}
+      - {series: 'valkeyraft_apply_audit_findings_total{job="valkeyraft",instance="n0",cluster="east"}', values: '1x40'}
+      - {series: 'valkeyraft_base_log_bytes{job="valkeyraft",instance="n3",cluster="east"}', values: '201x40 200'}
+      - {series: 'valkeyraft_base_log_bytes_threshold{job="valkeyraft",instance="n3",cluster="east"}', values: '100x41'}
+      - {series: 'valkeyraft_base_dir_free_files{job="valkeyraft",instance="n2",cluster="east"}', values: '0.9x20 1x20'}
+      - {series: 'valkeyraft_base_set_aside_total{job="valkeyraft",instance="n2",cluster="east"}', values: '0 1x40'}
+      - {series: 'valkeyraft_base_log_bytes{job="valkeyraft",instance="n4",cluster="east"}', values: '201x41'}
+      - {series: 'valkeyraft_base_log_bytes_threshold{job="valkeyraft",instance="n4",cluster="east"}', values: '100x41'}
+      - {series: 'valkeyraft_feed_proven{job="valkeyraft",instance="n4",cluster="east"}', values: '0x41'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft",instance="n4",cluster="east",role="data",reason="lost_log"}', values: '1x41'}
+      - {series: 'valkeyraft_base_log_bytes{job="valkeyraft",instance="n5",cluster="east"}', values: '201x41'}
+      - {series: 'valkeyraft_base_log_bytes_threshold{job="valkeyraft",instance="n5",cluster="east"}', values: '100x41'}
+      - {series: 'valkeyraft_feed_proven{job="valkeyraft",instance="n5",cluster="east"}', values: '0x41'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft",instance="n5",cluster="east",role="data",reason="rolled_back"}', values: '1x41'}
+      - {series: 'valkeyraft_base_log_bytes{job="valkeyraft",instance="n6",cluster="east"}', values: '201x41'}
+      - {series: 'valkeyraft_base_log_bytes_threshold{job="valkeyraft",instance="n6",cluster="east"}', values: '100x41'}
+      - {series: 'valkeyraft_feed_proven{job="valkeyraft",instance="n6",cluster="east"}', values: '0x41'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft",instance="n6",cluster="east",role="data",reason="foreign_data"}', values: '1x41'}
+      - {series: 'valkeyraft_base_log_bytes{job="valkeyraft",instance="n7",cluster="east"}', values: '201x41'}
+      - {series: 'valkeyraft_base_log_bytes_threshold{job="valkeyraft",instance="n7",cluster="east"}', values: '100x41'}
+      - {series: 'valkeyraft_feed_proven{job="valkeyraft",instance="n7",cluster="east"}', values: '0x41'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft",instance="n7",cluster="east",role="data",reason="backend_kept"}', values: '1x41'}
+    promql_expr_test:
+      - expr: 'ALERTS{alertname="ValkeyRaftBaseLogGrowing",alertstate="firing"}'
+        eval_time: 9m45s
+        exp_samples: []
+      - expr: 'ALERTS{alertname="ValkeyRaftBaseLogGrowing",alertstate="firing"}'
+        eval_time: 10m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="ValkeyRaftBaseLogGrowing",alertstate="firing",job="valkeyraft",instance="n0",cluster="east",severity="warning"}', value: 1}
+          - {labels: 'ALERTS{alertname="ValkeyRaftBaseLogGrowing",alertstate="firing",job="valkeyraft",instance="n2",cluster="east",severity="warning"}', value: 1}
+          - {labels: 'ALERTS{alertname="ValkeyRaftBaseLogGrowing",alertstate="firing",job="valkeyraft",instance="n3",cluster="east",severity="warning"}', value: 1}
+      - expr: 'ALERTS{alertname="ValkeyRaftBaseLogGrowing",alertstate="firing"}'
+        eval_time: 10m15s
+        exp_samples: []
+      - expr: 'ALERTS{alertname="ValkeyRaftFeedUnproved",alertstate="firing"}'
+        eval_time: 9m45s
+        exp_samples: []
+      - expr: 'ALERTS{alertname="ValkeyRaftFeedUnproved",alertstate="firing"}'
+        eval_time: 10m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="ValkeyRaftFeedUnproved",alertstate="firing",job="valkeyraft",instance="n0",cluster="east",severity="warning"}', value: 1}
+      - expr: 'ALERTS{alertname="ValkeyRaftFeedUnproved",alertstate="firing"}'
+        eval_time: 10m15s
+        exp_samples: []
+      - expr: 'ALERTS{alertname="ValkeyRaftBaseSpace",alertstate="firing"}'
+        eval_time: 4m45s
+        exp_samples: []
+      - expr: 'ALERTS{alertname="ValkeyRaftBaseSpace",alertstate="firing"}'
+        eval_time: 5m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="ValkeyRaftBaseSpace",alertstate="firing",job="valkeyraft",instance="n2",cluster="east",severity="warning"}', value: 1}
+      - expr: 'ALERTS{alertname="ValkeyRaftBaseSpace",alertstate="firing"}'
+        eval_time: 5m15s
+        exp_samples:
+          - {labels: 'ALERTS{alertname="ValkeyRaftBaseSpace",alertstate="firing",job="valkeyraft",instance="n1",cluster="east",severity="warning"}', value: 1}
+      - expr: 'ALERTS{alertname="ValkeyRaftBaseSetAside",alertstate="firing"}'
+        eval_time: 15s
+        exp_samples:
+          - {labels: 'ALERTS{alertname="ValkeyRaftBaseSetAside",alertstate="firing",job="valkeyraft",instance="n2",cluster="east",severity="warning"}', value: 1}
+      - expr: 'ALERTS{alertname="ValkeyRaftAuditFinding",alertstate="firing"}'
+        eval_time: 0s
+        exp_samples:
+          - {labels: 'ALERTS{alertname="ValkeyRaftAuditFinding",alertstate="firing",job="valkeyraft",instance="n0",cluster="east",severity="critical"}', value: 1}
+  - name: a certificate change waits for fifteen minutes and then completes
+    interval: 15s
+    input_series:
+      - {series: 'valkeyraft_tls_reload_pending{job="valkeyraft",instance="n0",cluster="east"}', values: '1x60 0'}
+    promql_expr_test:
+      - expr: 'ALERTS{alertname="ValkeyRaftTlsReload",alertstate="firing"}'
+        eval_time: 14m45s
+        exp_samples: []
+      - expr: 'ALERTS{alertname="ValkeyRaftTlsReload",alertstate="firing"}'
+        eval_time: 15m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="ValkeyRaftTlsReload",alertstate="firing",job="valkeyraft",instance="n0",cluster="east",severity="critical"}', value: 1}
+      - expr: 'ALERTS{alertname="ValkeyRaftTlsReload",alertstate="firing"}'
+        eval_time: 15m15s
+        exp_samples: []
+  - name: peer certificate with less than fourteen days left
+    interval: 15s
+    input_series:
+      - {series: 'valkeyraft_tls_certificate_expiry_timestamp_seconds{job="valkeyraft",instance="n0",cluster="east",use="peer"}', values: '1209600x2'}
+      - {series: 'valkeyraft_tls_certificate_expiry_timestamp_seconds{job="valkeyraft",instance="n0",cluster="east",use="client"}', values: '1209600x2'}
+    promql_expr_test:
+      - expr: 'ALERTS{alertname="ValkeyRaftCertificateExpiry",alertstate="firing"}'
+        eval_time: 0m
+        exp_samples: []
+      - expr: 'ALERTS{alertname="ValkeyRaftCertificateExpiry",alertstate="firing"}'
+        eval_time: 15s
+        exp_samples:
+          - {labels: 'ALERTS{alertname="ValkeyRaftCertificateExpiry",alertstate="firing",job="valkeyraft",instance="n0",cluster="east",use="peer",severity="warning"}', value: 1}
+          - {labels: 'ALERTS{alertname="ValkeyRaftCertificateExpiry",alertstate="firing",job="valkeyraft",instance="n0",cluster="east",use="client",severity="warning"}', value: 1}
+  - name: low or falling WAL space on a volume with a current sample
+    interval: 15s
+    input_series:
+      - {series: 'valkeyraft_wal_free_bytes{job="valkeyraft", instance="n0", cluster="east"}', values: '4000000000-10000000x32 stale'}
+      - {series: 'valkeyraft_wal_free_bytes{job="valkeyraft", instance="n0", cluster="west"}', values: '8000000000x120'}
+      - {series: 'valkeyraft_wal_free_bytes{job="valkeyraft", instance="n1", cluster="east"}', values: '0x120'}
+      - {series: 'up{job="valkeyraft", instance="n2", cluster="east"}', values: '1x120'}
+    promql_expr_test:
+      - expr: 'ALERTS{alertname="ValkeyRaftDiskWillFill",alertstate="firing"}'
+        eval_time: 4m45s
+        exp_samples: []
+      - expr: 'ALERTS{alertname="ValkeyRaftDiskWillFill",alertstate="firing"}'
+        eval_time: 8m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="ValkeyRaftDiskWillFill",alertstate="firing",job="valkeyraft",instance="n0",cluster="east",severity="critical"}', value: 1}
+          - {labels: 'ALERTS{alertname="ValkeyRaftDiskWillFill",alertstate="firing",job="valkeyraft",instance="n1",cluster="east",severity="critical"}', value: 1}
+      - expr: 'ALERTS{alertname="ValkeyRaftDiskWillFill",alertstate="firing"}'
+        eval_time: 8m15s
+        exp_samples:
+          - {labels: 'ALERTS{alertname="ValkeyRaftDiskWillFill",alertstate="firing",job="valkeyraft",instance="n1",cluster="east",severity="critical"}', value: 1}
+  - name: a healthy cluster
+    interval: 15s
+    input_series:
+      - &up0 {series: 'up{job="valkeyraft", instance="n0"}', values: '1x800'}
+      - &ready0 {series: 'valkeyraft_ready{job="valkeyraft", instance="n0", role="data"}', values: '1x800'}
+      - &nodes0 {series: 'valkeyraft_cluster_nodes{job="valkeyraft", instance="n0"}', values: '3x800'}
+      - &quorum0 {series: 'valkeyraft_quorum{job="valkeyraft", instance="n0"}', values: '1x800'}
+      - &margin0 {series: 'valkeyraft_quorum_margin{job="valkeyraft", instance="n0"}', values: '1x800'}
+      - &complete0 {series: 'valkeyraft_quorum_missing{job="valkeyraft", instance="n0"}', values: '0x800'}
+      - &heard0 {series: 'valkeyraft_quorum_heard{job="valkeyraft", instance="n0"}', values: '3x800'}
+      - &up1 {series: 'up{job="valkeyraft", instance="n1"}', values: '1x800'}
+      - &ready1 {series: 'valkeyraft_ready{job="valkeyraft", instance="n1", role="data"}', values: '1x800'}
+      - &nodes1 {series: 'valkeyraft_cluster_nodes{job="valkeyraft", instance="n1"}', values: '3x800'}
+      - &quorum1 {series: 'valkeyraft_quorum{job="valkeyraft", instance="n1"}', values: '1x800'}
+      - &margin1 {series: 'valkeyraft_quorum_margin{job="valkeyraft", instance="n1"}', values: '1x800'}
+      - &complete1 {series: 'valkeyraft_quorum_missing{job="valkeyraft", instance="n1"}', values: '0x800'}
+      - &heard1 {series: 'valkeyraft_quorum_heard{job="valkeyraft", instance="n1"}', values: '3x800'}
+      - &start {series: 'valkeyraft_process_start_time_seconds{job="valkeyraft", instance="n0"}', values: '1000x800'}
+      - &turn {series: 'valkeyraft_actor_turn_age_seconds{job="valkeyraft", instance="n0"}', values: '0.02x800'}
+      - &oldest {series: 'valkeyraft_apply_oldest_seconds{job="valkeyraft", instance="n0"}', values: '0x800'}
+      - &queue {series: 'valkeyraft_apply_queue_slots{job="valkeyraft", instance="n0"}', values: '0x800'}
+      - {series: 'valkeyraft_base_takes_failed_in_row{job="valkeyraft", instance="n0"}', values: '0x20 2x20 0x760'}
+      - &behind {series: 'valkeyraft_base_fetched_total{job="valkeyraft", instance="n0", reason="behind"}', values: '0x40 1x760'}
+      - {series: 'valkeyraft_base_fetched_total{job="valkeyraft", instance="n0", reason="no_file"}', values: '0x40 1x760'}
+      - {series: 'valkeyraft_base_fetched_total{job="valkeyraft", instance="n0", reason="cannot_take"}', values: '0x800'}
+      - {series: 'valkeyraft_apply_audit_findings_total{job="valkeyraft", instance="n0"}', values: '0x800'}
+      - &rebuilds {series: 'valkeyraft_backend_rebuilds_total{job="valkeyraft", instance="n0"}', values: '1x800'}
+      - &insecure {series: 'valkeyraft_insecure{job="valkeyraft", instance="n0", part="debug_faults"}', values: '0x800'}
+      - &clock1 {series: 'valkeyraft_peer_clock_offset_seconds{job="valkeyraft", instance="n0", peer="1"}', values: '-0.003x800'}
+      - &clock2 {series: 'valkeyraft_peer_clock_offset_seconds{job="valkeyraft", instance="n0", peer="2"}', values: '0.004x800'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="starting"}', values: '0x800'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="stalled"}', values: '0x800'}
+      - &undrained {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="draining"}', values: '0x800'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="lost_log"}', values: '0x800'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="rolled_back"}', values: '0x800'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="peer_refused"}', values: '0x800'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="backend_down"}', values: '0x800'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="joining"}', values: '0x800'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="no_quorum"}', values: '0x800'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="too_few_witnesses"}', values: '0x800'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="foreign_data"}', values: '0x800'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="no_base_file"}', values: '0x800'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="backend_kept"}', values: '0x800'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="rebuilding"}', values: '0x800'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="catching_up"}', values: '0x800'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="log_cut"}', values: '0x800'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="backend_hung"}', values: '0x800'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="sign_in"}', values: '0x800'}
+      - {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="behind"}', values: '0x800'}
+      - &lag {series: 'valkeyraft_cursor_lag_slots{job="valkeyraft", instance="n0"}', values: '40x800'}
+      - {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="0.0005"}', values: '0+0x800'}
+      - {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="0.001"}', values: '0+0x800'}
+      - {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="0.0025"}', values: '0+60x800'}
+      - {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="0.005"}', values: '0+95x800'}
+      - {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="0.01"}', values: '0+99x800'}
+      - {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="0.025"}', values: '0+100x800'}
+      - {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="0.05"}', values: '0+100x800'}
+      - {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="0.1"}', values: '0+100x800'}
+      - &le250ms {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="0.25"}', values: '0+100x800'}
+      - &le500ms {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="0.5"}', values: '0+100x800'}
+      - &le1s {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="1"}', values: '0+100x800'}
+      - &le2500ms {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="2.5"}', values: '0+100x800'}
+      - &le10s {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="10"}', values: '0+100x800'}
+      - &leinf {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="+Inf"}', values: '0+100x800'}
+    promql_expr_test:
+      - {expr: &firing 'group by (alertname, instance) (ALERTS{alertstate="firing"})', eval_time: 5m, exp_samples: []}
+      - {expr: *firing, eval_time: 3h, exp_samples: []}
+
+  # first its own files fail, and then it cuts its log by one of another node. after that it can make them again
+  - name: a node that cannot make base files
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *ready0, *behind,
+        {series: 'valkeyraft_base_takes_failed_in_row{job="valkeyraft", instance="n0"}', values: '0x20 1x20 2x20 3x20 0x720'},
+        {series: 'valkeyraft_base_fetched_total{job="valkeyraft", instance="n0", reason="cannot_take"}', values: '0x70 1x730'},
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 15m, exp_samples: []}
+      - expr: *firing
+        eval_time: 16m
+        exp_samples:
+          - {labels: '{alertname="ValkeyRaftTakesFail", instance="n0"}', value: 1}
+      - expr: *firing
+        eval_time: 30m
+        exp_samples:
+          - {labels: '{alertname="ValkeyRaftForeignBaseFiles", instance="n0"}', value: 1}
+      - {expr: *firing, eval_time: 90m, exp_samples: []}
+
+  - name: one of three members is lost
+    interval: 15s
+    input_series:
+      [
+        &down0 {series: 'up{job="valkeyraft", instance="n0"}', values: '0x800'},
+        *up1, *ready1, *nodes1,
+        *quorum1,
+        &no_margin {series: 'valkeyraft_quorum_margin{job="valkeyraft", instance="n1"}', values: '0x800'},
+        &one_missing {series: 'valkeyraft_quorum_missing{job="valkeyraft", instance="n1"}', values: '1x800'},
+        &two_heard {series: 'valkeyraft_quorum_heard{job="valkeyraft", instance="n1"}', values: '2x800'},
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 45s, exp_samples: []}
+      - expr: *firing
+        eval_time: 4m
+        exp_samples:
+          - &Down_n0 {labels: '{alertname="ValkeyRaftDown", instance="n0"}', value: 1}
+      - expr: *firing
+        eval_time: 10m
+        exp_samples:
+          - &NoMargin_n1 {labels: '{alertname="ValkeyRaftNoMargin", instance="n1"}', value: 1}
+          - &MemberMissing_n1 {labels: '{alertname="ValkeyRaftMemberMissing", instance="n1"}', value: 1}
+          - *Down_n0
+
+  - name: one of five members is lost
+    interval: 15s
+    input_series:
+      [
+        *down0, *up1, *ready1,
+        &five1 {series: 'valkeyraft_cluster_nodes{job="valkeyraft", instance="n1"}', values: '5x800'},
+        *quorum1, *margin1, *one_missing,
+        &four_heard {series: 'valkeyraft_quorum_heard{job="valkeyraft", instance="n1"}', values: '4x800'},
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 10m, exp_samples: [*Down_n0, *MemberMissing_n1]}
+
+  - name: the quorum is lost
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *nodes0, *turn, *oldest, *queue, *rebuilds, *insecure, *clock1, *clock2,
+        &unready {series: 'valkeyraft_ready{job="valkeyraft", instance="n0", role="data"}', values: '0x800'},
+        &no_quorum {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="no_quorum"}', values: '1x800'},
+        &lost {series: 'valkeyraft_quorum{job="valkeyraft", instance="n0"}', values: '0x800'},
+        &short {series: 'valkeyraft_quorum_margin{job="valkeyraft", instance="n0"}', values: '-1x800'},
+        &two_missing {series: 'valkeyraft_quorum_missing{job="valkeyraft", instance="n0"}', values: '2x800'},
+        &one_heard {series: 'valkeyraft_quorum_heard{job="valkeyraft", instance="n0"}', values: '1x800'},
+        &down1 {series: 'up{job="valkeyraft", instance="n1"}', values: '0x800'},
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 0s, exp_samples: []}
+      - expr: *firing
+        eval_time: 30s
+        exp_samples:
+          - &NoQuorum_n0 {labels: '{alertname="ValkeyRaftNoQuorum", instance="n0"}', value: 1}
+      - expr: *firing
+        eval_time: 12m
+        exp_samples:
+          - &Down_n1 {labels: '{alertname="ValkeyRaftDown", instance="n1"}', value: 1}
+          - &MemberMissing_n0 {labels: '{alertname="ValkeyRaftMemberMissing", instance="n0"}', value: 1}
+          - &NodeNotReady_n0 {labels: '{alertname="ValkeyRaftNodeNotReady", instance="n0"}', value: 1}
+          - *NoQuorum_n0
+
+  # two members lost their logs and came back
+  - name: all members are heard and too few have votes
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *nodes0, *heard0, *lost, *short, *two_missing, *unready, *no_quorum, *turn, *oldest, *queue, *rebuilds, *insecure, *clock1, *clock2,
+        *up1, *ready1, *nodes1, *quorum1, *margin1, *complete1, *heard1,
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 5m, exp_samples: [*NoQuorum_n0]}
+
+  # n0 of 0, 1, 2 and 3 hears only n1, and the removal of 3 is decided. two votes are enough for the new
+  # ring of three. the old one of four needs three, and it still decides
+  - name: the quorum of the old ring is lost while members change
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *nodes0, *unready, *no_quorum, *lost, *short, *two_missing, *turn, *oldest, *queue, *rebuilds, *insecure,
+        {series: 'valkeyraft_quorum_votes{job="valkeyraft", instance="n0"}', values: '2x800'},
+        &size_of_new {series: 'valkeyraft_quorum_size{job="valkeyraft", instance="n0"}', values: '2x800'},
+        {series: 'valkeyraft_quorum_heard{job="valkeyraft", instance="n0"}', values: '2x800'},
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 30s, exp_samples: [*NoQuorum_n0]}
+      - {expr: *firing, eval_time: 12m, exp_samples: [*NoQuorum_n0, *MemberMissing_n0, *NodeNotReady_n0]}
+
+  # all of the new ring are there. 3 is not, and the old ring needs three of four until it ends
+  - name: the old ring has no margin while members change
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *nodes0, *ready0, *heard0, *size_of_new, *quorum0, *turn, *oldest, *queue, *rebuilds, *insecure,
+        {series: 'valkeyraft_quorum_votes{job="valkeyraft", instance="n0"}', values: '3x800'},
+        {series: 'valkeyraft_quorum_margin{job="valkeyraft", instance="n0"}', values: '0x800'},
+        {series: 'valkeyraft_quorum_missing{job="valkeyraft", instance="n0"}', values: '1x800'},
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 4m, exp_samples: []}
+      - expr: *firing
+        eval_time: 6m
+        exp_samples:
+          - {labels: '{alertname="ValkeyRaftNoMargin", instance="n0"}', value: 1}
+
+  - name: a cluster of one
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *ready0, *quorum0, *complete0,
+        {series: 'valkeyraft_cluster_nodes{job="valkeyraft", instance="n0"}', values: '1x800'},
+        {series: 'valkeyraft_quorum_heard{job="valkeyraft", instance="n0"}', values: '1x800'},
+        {series: 'valkeyraft_quorum_margin{job="valkeyraft", instance="n0"}', values: '0x800'},
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 60m, exp_samples: []}
+
+  - name: the reason changes each minute for an hour
+    interval: 15s
+    input_series:
+      [
+        *up0, *undrained, *start, *unready, *nodes0, *quorum0, *margin0, *complete0, *heard0, *turn, *oldest, *queue, *rebuilds, *insecure, *clock1, *clock2,
+        *up1, *ready1, *nodes1, *quorum1, *margin1, *complete1, *heard1,
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="backend_down"}', values: '1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="rebuilding"}', values: '0x3 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="catching_up"}', values: '0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7 1x3 0x7'},
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 9m, exp_samples: []}
+      - {expr: *firing, eval_time: 60m, exp_samples: [*NodeNotReady_n0]}
+
+  # its votes stay as they were in its last turn. the ages of what it heard and of a slot that waited go on, so
+  # it hears nobody, although all members are there. they do not hear it either
+  - name: an actor of five stands still
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *unready, *rebuilds, *insecure,
+        &five0 {series: 'valkeyraft_cluster_nodes{job="valkeyraft", instance="n0"}', values: '5x800'},
+        *quorum0, *complete0,
+        {series: 'valkeyraft_quorum_margin{job="valkeyraft", instance="n0"}', values: '2x800'},
+        *one_heard,
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="stalled"}', values: '1x800'},
+        {series: 'valkeyraft_actor_turn_age_seconds{job="valkeyraft", instance="n0"}', values: '0+15x800'},
+        {series: 'valkeyraft_apply_queue_slots{job="valkeyraft", instance="n0"}', values: '4x800'},
+        {series: 'valkeyraft_apply_oldest_seconds{job="valkeyraft", instance="n0"}', values: '0+15x800'},
+        *up1, *ready1, *five1, *quorum1, *margin1, *one_missing, *four_heard,
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 1m, exp_samples: []}
+      - expr: *firing
+        eval_time: 4m
+        exp_samples:
+          - &Stalled_n0 {labels: '{alertname="ValkeyRaftStalled", instance="n0"}', value: 1}
+      - {expr: *firing, eval_time: 12m, exp_samples: [*Stalled_n0, *MemberMissing_n0, *MemberMissing_n1, *NodeNotReady_n0]}
+
+  - name: a planned stop of 45 seconds
+    interval: 15s
+    input_series:
+      [
+        {series: 'up{job="valkeyraft", instance="n0"}', values: '1x19 0x2 1x800'},
+        {series: 'valkeyraft_process_start_time_seconds{job="valkeyraft", instance="n0"}', values: '1000x19 stale _x2 1345x800'},
+        {series: 'valkeyraft_ready{job="valkeyraft", instance="n0", role="data"}', values: '1x18 0 stale _x2 1x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="draining"}', values: '0x18 1 stale _x2 0x800'},
+        {series: 'valkeyraft_quorum{job="valkeyraft", instance="n0"}', values: '1x19 stale _x2 1x800'},
+        {series: 'valkeyraft_quorum_margin{job="valkeyraft", instance="n0"}', values: '1x19 stale _x2 1x800'},
+        {series: 'valkeyraft_quorum_missing{job="valkeyraft", instance="n0"}', values: '0x19 stale _x2 0x800'},
+        {series: 'valkeyraft_quorum_heard{job="valkeyraft", instance="n0"}', values: '3x19 stale _x2 3x800'},
+        *nodes0, *up1, *ready1, *nodes1,
+        *quorum1,
+        {series: 'valkeyraft_quorum_margin{job="valkeyraft", instance="n1"}', values: '1x19 0x3 1x800'},
+        {series: 'valkeyraft_quorum_missing{job="valkeyraft", instance="n1"}', values: '0x19 1x3 0x800'},
+        {series: 'valkeyraft_quorum_heard{job="valkeyraft", instance="n1"}', values: '3x19 2x3 3x800'},
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 5m30s, exp_samples: []}
+      - {expr: *firing, eval_time: 6m, exp_samples: []}
+      - {expr: *firing, eval_time: 30m, exp_samples: []}
+
+  # drain_delay_ms and drain_timeout_ms at 600000: the node serves for 10 minutes, waits 7.5 for a slot of its own, closes
+  # its links, and its backend is silent with a batch in hand until the end. the last part has its own alert
+  - name: the longest stop that the settings allow
+    interval: 15s
+    input_series:
+      [
+        {series: 'up{job="valkeyraft", instance="n0"}', values: '1x84 0x2 1x800'},
+        {series: 'valkeyraft_ready{job="valkeyraft", instance="n0", role="data"}', values: '1x4 0x79 stale _x2 1x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="draining"}', values: '0x4 1x79 stale _x2 0x800'},
+        {series: 'valkeyraft_quorum{job="valkeyraft", instance="n0"}', values: '1x84 stale _x2 1x800'},
+        {series: 'valkeyraft_quorum_margin{job="valkeyraft", instance="n0"}', values: '1x84 stale _x2 1x800'},
+        {series: 'valkeyraft_quorum_missing{job="valkeyraft", instance="n0"}', values: '0x84 stale _x2 0x800'},
+        {series: 'valkeyraft_quorum_heard{job="valkeyraft", instance="n0"}', values: '3x74 1x9 stale _x2 3x800'},
+        {series: 'valkeyraft_apply_queue_slots{job="valkeyraft", instance="n0"}', values: '0x74 4x9 stale _x2 0x800'},
+        {series: 'valkeyraft_apply_oldest_seconds{job="valkeyraft", instance="n0"}', values: '0x74 0+15x9 stale _x2 0x800'},
+        *rebuilds, *insecure, *nodes0, *up1, *ready1, *nodes1,
+        *quorum1,
+        {series: 'valkeyraft_quorum_margin{job="valkeyraft", instance="n1"}', values: '1x74 0x12 1x800'},
+        {series: 'valkeyraft_quorum_missing{job="valkeyraft", instance="n1"}', values: '0x74 1x12 0x800'},
+        {series: 'valkeyraft_quorum_heard{job="valkeyraft", instance="n1"}', values: '3x74 2x12 3x800'},
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 18m45s, exp_samples: []}
+      - expr: *firing
+        eval_time: 21m
+        exp_samples:
+          - {labels: '{alertname="ValkeyRaftApplyStuck", instance="n0"}', value: 1}
+      - {expr: *firing, eval_time: 22m30s, exp_samples: []}
+      - {expr: *firing, eval_time: 60m, exp_samples: []}
+
+  - name: a stop that does not end
+    interval: 15s
+    input_series:
+      [
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="draining"}', values: '0x3 1x800'},
+        {series: 'valkeyraft_ready{job="valkeyraft", instance="n0", role="data"}', values: '1x3 0x800'},
+        *up0, *start, *nodes0, *quorum0, *margin0, *complete0, *heard0, *turn, *oldest, *queue, *rebuilds, *insecure,
+        *up1, *ready1, *nodes1, *quorum1, *margin1, *complete1, *heard1,
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 21m, exp_samples: []}
+      - expr: *firing
+        eval_time: 22m30s
+        exp_samples:
+          - {labels: '{alertname="ValkeyRaftDrainStuck", instance="n0"}', value: 1}
+
+  - name: a node restarts every two minutes
+    interval: 15s
+    input_series:
+      [
+        *up0, *nodes0, *quorum0, *margin0, *complete0, *heard0,
+        {series: 'valkeyraft_process_start_time_seconds{job="valkeyraft", instance="n0"}', values: '1000x7 1120x7 1240x7 1360x7 1480x7 1600x7 1720x7 1840x7 1960x7 2080x7 2200x7 2320x7 2440x7 2560x7 2680x7 2800x7 2920x7 3040x7 3160x7 3280x7 3400x7 3520x7 3640x7 3760x7 3880x7 4000x7 4120x7 4240x7 4360x7 4480x7 4600x7 4720x7 4840x7 4960x7 5080x7 5200x7 5320x7 5440x7 5560x7 5680x7'},
+        {series: 'valkeyraft_ready{job="valkeyraft", instance="n0", role="data"}', values: '0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4 0x2 1x4'},
+        *up1, *ready1, *nodes1, *quorum1, *margin1, *complete1, *heard1,
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 7m, exp_samples: []}
+      - expr: *firing
+        eval_time: 30m
+        exp_samples:
+          - &Restarts_n0 {labels: '{alertname="ValkeyRaftRestarts", instance="n0"}', value: 1}
+
+  # the node itself is silent until it is late. the others have no margin meanwhile
+  - name: a start with a long log
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *unready, *insecure, *rebuilds,
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="starting"}', values: '1x800'},
+        *up1, *ready1, *nodes1, *quorum1, *no_margin, *one_missing, *two_heard,
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 4m, exp_samples: []}
+      - {expr: *firing, eval_time: 5m, exp_samples: [*NoMargin_n1, *MemberMissing_n1]}
+      - {expr: *firing, eval_time: 60m, exp_samples: [*NoMargin_n1, *MemberMissing_n1, *NodeNotReady_n0]}
+
+  - name: a hung backend with a short queue
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *nodes0, *quorum0, *margin0, *complete0, *heard0, *turn, *rebuilds, *insecure,
+        {series: 'valkeyraft_ready{job="valkeyraft", instance="n0", role="data"}', values: '1x2 0x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="backend_hung"}', values: '0x2 1x800'},
+        &older {series: 'valkeyraft_apply_oldest_seconds{job="valkeyraft", instance="n0"}', values: '0+15x800'},
+        {series: 'valkeyraft_apply_queue_slots{job="valkeyraft", instance="n0"}', values: '0+5x800'},
+        *up1, *ready1, *nodes1, *quorum1, *margin1, *complete1, *heard1,
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 1m, exp_samples: []}
+      - expr: *firing
+        eval_time: 4m
+        exp_samples:
+          - &ApplyStuck_n0 {labels: '{alertname="ValkeyRaftApplyStuck", instance="n0"}', value: 1}
+      - {expr: *firing, eval_time: 12m, exp_samples: [*ApplyStuck_n0, *NodeNotReady_n0]}
+
+  - name: a backend falls silent in a rebuild
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *unready, *turn, *older, *rebuilds, *insecure, *nodes0, *quorum0, *margin0, *complete0, *heard0,
+        &rebuilding {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="rebuilding"}', values: '1x800'},
+        {series: 'valkeyraft_rebuild_progress_age_seconds{job="valkeyraft", instance="n0"}', values: '0+15x800'},
+        *up1, *ready1, *nodes1, *quorum1, *margin1, *complete1, *heard1,
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 10m45s, exp_samples: [*NodeNotReady_n0]}
+      - expr: *firing
+        eval_time: 12m
+        exp_samples:
+          - &RebuildStuck_n0 {labels: '{alertname="ValkeyRaftRebuildStuck", instance="n0"}', value: 1}
+          - *NodeNotReady_n0
+
+  - name: a flush of five minutes and a long replay
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *unready, *turn, *older, *rebuilds, *insecure, *rebuilding, *nodes0, *quorum0, *margin0, *complete0, *heard0,
+        {series: 'valkeyraft_rebuild_progress_age_seconds{job="valkeyraft", instance="n0"}', values: '0+15x20 1x800'},
+        *up1, *ready1, *nodes1, *quorum1, *margin1, *complete1, *heard1,
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 9m, exp_samples: []}
+      - {expr: *firing, eval_time: 60m, exp_samples: [*NodeNotReady_n0]}
+
+  # the reason is no_quorum, and the backend does not hang
+  - name: a replay without a quorum
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *unready, *turn, *older, *rebuilds, *insecure, *nodes0, *no_quorum, *lost, *short, *two_missing, *one_heard, *down1,
+        {series: 'valkeyraft_rebuild_progress_age_seconds{job="valkeyraft", instance="n0"}', values: '1x800'},
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 4m, exp_samples: [*NoQuorum_n0, *Down_n1]}
+
+  - name: a backend that is slower than the log
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *ready0, *turn, *rebuilds, *insecure, *nodes0, *quorum0, *margin0, *complete0, *heard0,
+        {series: 'valkeyraft_apply_oldest_seconds{job="valkeyraft", instance="n0"}', values: '2x800'},
+        {series: 'valkeyraft_apply_queue_slots{job="valkeyraft", instance="n0"}', values: '60000x800'},
+        *up1, *ready1, *nodes1, *quorum1, *margin1, *complete1, *heard1,
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 4m, exp_samples: []}
+      - expr: *firing
+        eval_time: 6m
+        exp_samples:
+          - &ApplyLag_n0 {labels: '{alertname="ValkeyRaftApplyLag", instance="n0"}', value: 1}
+
+  # the links of n0 are too slow for the writes of the others. half a minute behind is no alert
+  - name: a node is far behind
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *nodes0, *quorum0, *margin0, *complete0, *heard0, *turn, *oldest, *queue, *rebuilds, *insecure, *unready,
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="behind"}', values: '1x2 0x3 1x40'},
+        {series: 'valkeyraft_cursor_lag_slots{job="valkeyraft", instance="n0"}', values: '20000x2 9000x3 30000x40'},
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 90s, exp_samples: []}
+      - {expr: *firing, eval_time: 2m, exp_samples: []}
+      - expr: *firing
+        eval_time: 3m
+        exp_samples:
+          - {labels: '{alertname="ValkeyRaftBehind", instance="n0"}', value: 1}
+
+  # n0 gives way and has no tokens, and n1 is short only now and then. the rate is above 1 from the second sample on
+  - name: a claim ahead that is too short
+    interval: 15s
+    input_series:
+      [
+        {series: 'valkeyraft_ahead_short_total{job="valkeyraft", instance="n0"}', values: '0+300x60'},
+        {series: 'valkeyraft_ahead_short_total{job="valkeyraft", instance="n1"}', values: '0+3x60'},
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 10m, exp_samples: []}
+      - expr: *firing
+        eval_time: 11m
+        exp_samples:
+          - {labels: '{alertname="ValkeyRaftGiveWayShort", instance="n0"}', value: 1}
+
+  - name: a slow disk
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *ready0, *nodes0, *quorum0, *margin0, *complete0, *heard0, *turn, *oldest, *queue, *rebuilds, *insecure, *clock1, *clock2,
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="0.0005"}', values: '0+0x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="0.001"}', values: '0+0x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="0.0025"}', values: '0+0x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="0.005"}', values: '0+0x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="0.01"}', values: '0+0x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="0.025"}', values: '0+0x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="0.05"}', values: '0+40x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", le="0.1"}', values: '0+90x800'},
+        *le250ms, *le500ms, *le1s, *le2500ms, *le10s, *leinf,
+        *up1, *ready1, *nodes1, *quorum1, *margin1, *complete1, *heard1,
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 9m, exp_samples: []}
+      - expr: *firing
+        eval_time: 12m
+        exp_samples:
+          - &SlowSync_n0 {labels: '{alertname="ValkeyRaftSlowSync", instance="n0"}', value: 1}
+
+  # two are no alert
+  - name: three rebuilds in an hour
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *ready0, *turn, *oldest, *queue, *insecure, *nodes0, *quorum0, *margin0, *complete0, *heard0,
+        {series: 'valkeyraft_backend_rebuilds_total{job="valkeyraft", instance="n0"}', values: '1x239 2x39 3x39 4x800'},
+        *up1, *ready1, *nodes1, *quorum1, *margin1, *complete1, *heard1,
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 75m, exp_samples: []}
+      - expr: *firing
+        eval_time: 85m
+        exp_samples:
+          - &Rebuilds_n0 {labels: '{alertname="ValkeyRaftRebuilds", instance="n0"}', value: 1}
+
+  - name: the clock of a node is behind
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *ready0, *turn, *oldest, *queue, *rebuilds, *insecure, *nodes0, *quorum0, *margin0, *complete0, *heard0,
+        {series: 'valkeyraft_peer_clock_offset_seconds{job="valkeyraft", instance="n0", peer="1"}', values: '0.8x800'},
+        {series: 'valkeyraft_peer_clock_offset_seconds{job="valkeyraft", instance="n0", peer="2"}', values: '0.8x800'},
+        *up1, *ready1, *nodes1, *quorum1, *margin1, *complete1, *heard1,
+        {series: 'valkeyraft_peer_clock_offset_seconds{job="valkeyraft", instance="n1", peer="0"}', values: '-0.8x800'},
+        {series: 'valkeyraft_peer_clock_offset_seconds{job="valkeyraft", instance="n1", peer="2"}', values: '0.001x800'},
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 1m, exp_samples: []}
+      - expr: *firing
+        eval_time: 5m
+        exp_samples:
+          - &ClockOffset_n0 {labels: '{alertname="ValkeyRaftClockOffset", instance="n0"}', value: 1}
+          - &ClockOffset_n1 {labels: '{alertname="ValkeyRaftClockOffset", instance="n1"}', value: 1}
+
+  # n0 came back with another password
+  - name: a refused peer
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *unready, *nodes0, *lost, *short, *two_missing, *one_heard, *turn, *oldest, *queue, *rebuilds, *insecure,
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="peer_refused"}', values: '1x800'},
+        *up1, *ready1, *nodes1, *quorum1, *no_margin, *one_missing, *two_heard,
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 4m, exp_samples: [*NoQuorum_n0]}
+      - expr: *firing
+        eval_time: 12m
+        exp_samples:
+          - &PeerRefused_n0 {labels: '{alertname="ValkeyRaftPeerRefused", instance="n0"}', value: 1}
+          - *NoQuorum_n0
+          - *MemberMissing_n0
+          - *MemberMissing_n1
+          - *NoMargin_n1
+          - *NodeNotReady_n0
+
+  - name: the ACL log gets long on one node of two
+    interval: 15s
+    input_series:
+      - {series: 'valkeyraft_acl_log_entries{job="valkeyraft",instance="n0",cluster="east"}', values: '99999x4 100000x120'}
+      - {series: 'valkeyraft_acl_log_entries{job="valkeyraft",instance="n1",cluster="east"}', values: '99999x124'}
+    promql_expr_test:
+      - expr: 'ALERTS{alertname="ValkeyRaftAclLog",alertstate="firing"}'
+        eval_time: 16m
+        exp_samples: []
+      - expr: 'ALERTS{alertname="ValkeyRaftAclLog",alertstate="firing"}'
+        eval_time: 17m
+        exp_samples:
+          - {labels: 'ALERTS{alertname="ValkeyRaftAclLog",alertstate="firing",job="valkeyraft",instance="n0",cluster="east",severity="warning"}', value: 1}
+
+  - name: a switch for tests is on
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *ready0, *turn, *oldest, *queue, *rebuilds, *clock1, *clock2, *nodes0, *quorum0, *margin0, *complete0, *heard0,
+        {series: 'valkeyraft_insecure{job="valkeyraft", instance="n0", part="debug_faults"}', values: '1x800'},
+        *up1, *ready1, *nodes1, *quorum1, *margin1, *complete1, *heard1,
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 50m, exp_samples: []}
+      - expr: *firing
+        eval_time: 70m
+        exp_samples:
+          - &Insecure_n0 {labels: '{alertname="ValkeyRaftInsecure", instance="n0"}', value: 1}
+
+  # the slots of a kept backend grow old, and it does not hang
+  - name: each reason that needs an operator, on a node of its own
+    interval: 15s
+    input_series:
+      [
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="backend_kept"}', values: '1x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n1", role="data", reason="foreign_data"}', values: '1x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n2", role="data", reason="too_few_witnesses"}', values: '1x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n3", role="data", reason="no_base_file"}', values: '1x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n6", role="data", reason="no_base_t_eff"}', values: '1x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n4", role="data", reason="rolled_back"}', values: '1x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n5", role="data", reason="lost_log"}', values: '1x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n7", role="data", reason="backend_ahead"}', values: '1x800'},
+        {series: 'valkeyraft_apply_oldest_seconds{job="valkeyraft", instance="n7"}', values: '0+15x800'},
+        *older,
+        {series: 'valkeyraft_apply_oldest_seconds{job="valkeyraft", instance="n3"}', values: '0+15x800'},
+        {series: 'valkeyraft_apply_oldest_seconds{job="valkeyraft", instance="n4"}', values: '0+15x800'},
+        {series: 'valkeyraft_apply_oldest_seconds{job="valkeyraft", instance="n5"}', values: '0+15x800'},
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 0s, exp_samples: []}
+      - expr: *firing
+        eval_time: 5m
+        exp_samples:
+          - &OperatorNeeded_n0 {labels: '{alertname="ValkeyRaftOperatorNeeded", instance="n0"}', value: 1}
+          - &OperatorNeeded_n1 {labels: '{alertname="ValkeyRaftOperatorNeeded", instance="n1"}', value: 1}
+          - &OperatorNeeded_n2 {labels: '{alertname="ValkeyRaftOperatorNeeded", instance="n2"}', value: 1}
+          - {labels: '{alertname="ValkeyRaftOperatorNeeded", instance="n6"}', value: 1}
+          - &OperatorNeeded_n3 {labels: '{alertname="ValkeyRaftOperatorNeeded", instance="n3"}', value: 1}
+          - {labels: '{alertname="ValkeyRaftOperatorNeeded", instance="n4"}', value: 1}
+          - {labels: '{alertname="ValkeyRaftOperatorNeeded", instance="n5"}', value: 1}
+          - {labels: '{alertname="ValkeyRaftOperatorNeeded", instance="n7"}', value: 1}
+    alert_rule_test:
+      - alertname: ValkeyRaftOperatorNeeded
+        eval_time: 5m
+        exp_alerts:
+          - exp_labels: {severity: critical, job: valkeyraft, instance: n7, role: data, reason: backend_ahead}
+            exp_annotations:
+              runbook: runbook.md#backend-ahead
+              summary: "n7 waits for an operator: backend_ahead"
+          - exp_labels: {severity: critical, job: valkeyraft, instance: n0, role: data, reason: backend_kept}
+            exp_annotations:
+              runbook: runbook.md#backend-kept
+              summary: "n0 waits for an operator: backend_kept"
+          - exp_labels: {severity: critical, job: valkeyraft, instance: n1, role: data, reason: foreign_data}
+            exp_annotations:
+              runbook: runbook.md#foreign-data
+              summary: "n1 waits for an operator: foreign_data"
+          - exp_labels: {severity: critical, job: valkeyraft, instance: n2, role: data, reason: too_few_witnesses}
+            exp_annotations:
+              runbook: runbook.md#too-few-witnesses
+              summary: "n2 waits for an operator: too_few_witnesses"
+          - exp_labels: {severity: critical, job: valkeyraft, instance: n3, role: data, reason: no_base_file}
+            exp_annotations:
+              runbook: runbook.md#no-base-file
+              summary: "n3 waits for an operator: no_base_file"
+          - exp_labels: {severity: critical, job: valkeyraft, instance: n6, role: data, reason: no_base_t_eff}
+            exp_annotations:
+              runbook: runbook.md#no-base-t-eff
+              summary: "n6 waits for an operator: no_base_t_eff"
+          - exp_labels: {severity: critical, job: valkeyraft, instance: n4, role: data, reason: rolled_back}
+            exp_annotations:
+              runbook: runbook.md#rolled-back
+              summary: "n4 waits for an operator: rolled_back"
+          - exp_labels: {severity: critical, job: valkeyraft, instance: n5, role: data, reason: lost_log}
+            exp_annotations:
+              runbook: runbook.md#lost-log
+              summary: "n5 waits for an operator: lost_log"
+
+  # two clusters with the same job and the same names of nodes. what happens in one says nothing about the other
+  - name: west drains while the backend of east hangs
+    interval: 15s
+    input_series:
+      [
+        {series: 'valkeyraft_ready{job="valkeyraft", instance="n0", cluster="east", role="data"}', values: '0x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", cluster="east", role="data", reason="backend_hung"}', values: '1x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", cluster="east", role="data", reason="draining"}', values: '0x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", cluster="east", role="data", reason="rebuilding"}', values: '0x800'},
+        {series: 'valkeyraft_apply_queue_slots{job="valkeyraft", instance="n0", cluster="east"}', values: '0+5x800'},
+        {series: 'valkeyraft_apply_oldest_seconds{job="valkeyraft", instance="n0", cluster="east"}', values: '0+15x800'},
+        {series: 'valkeyraft_ready{job="valkeyraft", instance="n0", cluster="west", role="data"}', values: '0x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", cluster="west", role="data", reason="draining"}', values: '1x800'},
+        {series: 'valkeyraft_apply_queue_slots{job="valkeyraft", instance="n0", cluster="west"}', values: '0x800'},
+        {series: 'valkeyraft_apply_oldest_seconds{job="valkeyraft", instance="n0", cluster="west"}', values: '0x800'},
+      ]
+    promql_expr_test:
+      - expr: &of_clusters 'group by (alertname, cluster, instance) (ALERTS{alertstate="firing"})'
+        eval_time: 12m
+        exp_samples:
+          - {labels: '{alertname="ValkeyRaftNodeNotReady", cluster="east", instance="n0"}', value: 1}
+          - {labels: '{alertname="ValkeyRaftApplyStuck", cluster="east", instance="n0"}', value: 1}
+
+  - name: west rebuilds while the backend of east hangs
+    interval: 15s
+    input_series:
+      [
+        {series: 'valkeyraft_ready{job="valkeyraft", instance="n0", cluster="east", role="data"}', values: '0x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", cluster="east", role="data", reason="backend_hung"}', values: '1x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", cluster="east", role="data", reason="draining"}', values: '0x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", cluster="east", role="data", reason="rebuilding"}', values: '0x800'},
+        {series: 'valkeyraft_apply_queue_slots{job="valkeyraft", instance="n0", cluster="east"}', values: '0+5x800'},
+        {series: 'valkeyraft_apply_oldest_seconds{job="valkeyraft", instance="n0", cluster="east"}', values: '0+15x800'},
+        {series: 'valkeyraft_ready{job="valkeyraft", instance="n0", cluster="west", role="data"}', values: '0x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", cluster="west", role="data", reason="draining"}', values: '0x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", cluster="west", role="data", reason="rebuilding"}', values: '1x800'},
+        {series: 'valkeyraft_rebuild_progress_age_seconds{job="valkeyraft", instance="n0", cluster="west"}', values: '1x800'},
+        {series: 'valkeyraft_apply_queue_slots{job="valkeyraft", instance="n0", cluster="west"}', values: '900x800'},
+        {series: 'valkeyraft_apply_oldest_seconds{job="valkeyraft", instance="n0", cluster="west"}', values: '0+15x800'},
+      ]
+    promql_expr_test:
+      - expr: *of_clusters
+        eval_time: 12m
+        exp_samples:
+          - {labels: '{alertname="ValkeyRaftNodeNotReady", cluster="east", instance="n0"}', value: 1}
+          - {labels: '{alertname="ValkeyRaftNodeNotReady", cluster="west", instance="n0"}', value: 1}
+          - {labels: '{alertname="ValkeyRaftApplyStuck", cluster="east", instance="n0"}', value: 1}
+
+  - name: the disk of east is slow and that of west does most of the syncs
+    interval: 15s
+    input_series:
+      [
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="east", le="0.0005"}', values: '0+0x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="west", le="0.0005"}', values: '0+0x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="east", le="0.001"}', values: '0+0x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="west", le="0.001"}', values: '0+0x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="east", le="0.0025"}', values: '0+0x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="west", le="0.0025"}', values: '0+0x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="east", le="0.005"}', values: '0+0x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="west", le="0.005"}', values: '0+9000x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="east", le="0.01"}', values: '0+0x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="west", le="0.01"}', values: '0+9000x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="east", le="0.025"}', values: '0+0x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="west", le="0.025"}', values: '0+9000x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="east", le="0.05"}', values: '0+0x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="west", le="0.05"}', values: '0+9000x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="east", le="0.1"}', values: '0+0x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="west", le="0.1"}', values: '0+9000x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="east", le="0.25"}', values: '0+10x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="west", le="0.25"}', values: '0+9000x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="east", le="0.5"}', values: '0+10x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="west", le="0.5"}', values: '0+9000x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="east", le="1"}', values: '0+10x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="west", le="1"}', values: '0+9000x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="east", le="2.5"}', values: '0+10x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="west", le="2.5"}', values: '0+9000x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="east", le="10"}', values: '0+10x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="west", le="10"}', values: '0+9000x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="east", le="+Inf"}', values: '0+10x800'},
+        {series: 'valkeyraft_wal_sync_seconds_bucket{job="valkeyraft", instance="n0", cluster="west", le="+Inf"}', values: '0+9000x800'},
+      ]
+    promql_expr_test:
+      - expr: *of_clusters
+        eval_time: 12m
+        exp_samples:
+          - {labels: '{alertname="ValkeyRaftSlowSync", cluster="east", instance="n0"}', value: 1}
+
+  - name: east has lost its quorum and west its margin
+    interval: 15s
+    input_series:
+      [
+        {series: 'valkeyraft_cluster_nodes{job="valkeyraft", instance="n0", cluster="east"}', values: '3x800'},
+        {series: 'valkeyraft_quorum{job="valkeyraft", instance="n0", cluster="east"}', values: '0x800'},
+        {series: 'valkeyraft_quorum_margin{job="valkeyraft", instance="n0", cluster="east"}', values: '-1x800'},
+        {series: 'valkeyraft_quorum_missing{job="valkeyraft", instance="n0", cluster="east"}', values: '2x800'},
+        {series: 'valkeyraft_quorum_heard{job="valkeyraft", instance="n0", cluster="east"}', values: '1x800'},
+        {series: 'valkeyraft_cluster_nodes{job="valkeyraft", instance="n0", cluster="west"}', values: '3x800'},
+        {series: 'valkeyraft_quorum{job="valkeyraft", instance="n0", cluster="west"}', values: '1x800'},
+        {series: 'valkeyraft_quorum_margin{job="valkeyraft", instance="n0", cluster="west"}', values: '0x800'},
+        {series: 'valkeyraft_quorum_missing{job="valkeyraft", instance="n0", cluster="west"}', values: '1x800'},
+        {series: 'valkeyraft_quorum_heard{job="valkeyraft", instance="n0", cluster="west"}', values: '2x800'},
+        {series: 'valkeyraft_backend_rebuilds_total{job="valkeyraft", instance="n0", cluster="east"}', values: '1x11 2x11 3x11 4x800'},
+        {series: 'valkeyraft_backend_rebuilds_total{job="valkeyraft", instance="n0", cluster="west"}', values: '1x800'},
+        {series: 'valkeyraft_process_start_time_seconds{job="valkeyraft", instance="n0", cluster="east"}', values: '1000x800'},
+        {series: 'valkeyraft_process_start_time_seconds{job="valkeyraft", instance="n0", cluster="west"}', values: '1000x9 1150x9 1300x9 1450x9 1600x800'},
+      ]
+    promql_expr_test:
+      - expr: *of_clusters
+        eval_time: 12m
+        exp_samples:
+          - {labels: '{alertname="ValkeyRaftNoQuorum", cluster="east", instance="n0"}', value: 1}
+          - {labels: '{alertname="ValkeyRaftMemberMissing", cluster="east", instance="n0"}', value: 1}
+          - {labels: '{alertname="ValkeyRaftRebuilds", cluster="east", instance="n0"}', value: 1}
+          - {labels: '{alertname="ValkeyRaftNoMargin", cluster="west", instance="n0"}', value: 1}
+          - {labels: '{alertname="ValkeyRaftMemberMissing", cluster="west", instance="n0"}', value: 1}
+          - {labels: '{alertname="ValkeyRaftRestarts", cluster="west", instance="n0"}', value: 1}
+
+  # n0 and n1 have the data, and t is the arbiter
+  - name: a healthy cluster of two nodes and an arbiter
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *ready0, *nodes0, *quorum0, *margin0, *complete0, *heard0, *turn, *oldest, *queue, *rebuilds, *insecure, *clock1, *lag,
+        *up1, *ready1, *nodes1, *quorum1, *margin1, *complete1, *heard1,
+        &holds0 {series: 'valkeyraft_write_hold{job="valkeyraft", instance="n0"}', values: '0x800'},
+        &arbiter_lag {series: 'valkeyraft_quorum_arbiter_lag_slots{job="valkeyraft", instance="n0"}', values: '40x800'},
+        # two changes while it was away
+        {series: 'valkeyraft_quorum_arbiter_lag_epochs{job="valkeyraft", instance="n0"}', values: '0x40 1 2 1 0x757'},
+        {series: 'valkeyraft_quorum_apart{job="valkeyraft", instance="n0"}', values: '0x800'},
+        &up_t {series: 'up{job="valkeyraft", instance="t"}', values: '1x800'},
+        &ready_t {series: 'valkeyraft_ready{job="valkeyraft", instance="t", role="arbiter"}', values: '1x800'},
+        &nodes_t {series: 'valkeyraft_cluster_nodes{job="valkeyraft", instance="t"}', values: '3x800'},
+        &heard_t {series: 'valkeyraft_quorum_heard{job="valkeyraft", instance="t"}', values: '3x800'},
+        &limit {series: 'valkeyraft_arbiter_limit_bytes{job="valkeyraft", instance="t"}', values: '1073741824x800'},
+        {series: 'valkeyraft_arbiter_retained_bytes{job="valkeyraft", instance="t"}', values: '16777216x800'},
+        {series: 'valkeyraft_arbiter_hold{job="valkeyraft", instance="t"}', values: '0x800'},
+        # it was away, and jumps
+        {series: 'valkeyraft_arbiter_behind_base{job="valkeyraft", instance="t"}', values: '0x40 1x2 0x757'},
+        {series: 'valkeyraft_arbiter_behind_base_seconds{job="valkeyraft", instance="t"}', values: '_x40 0 15 30 stale'},
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 5m, exp_samples: []}
+      - {expr: *firing, eval_time: 10m45s, exp_samples: []}
+      - {expr: *firing, eval_time: 3h, exp_samples: []}
+
+  # n1 is stopped. the log of the arbiter grows by a fiftieth of its limit in each sample, then n1 comes back
+  - name: the log of the arbiter fills up while a node is away
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *ready0, *turn, *oldest, *queue, *rebuilds, *insecure, *lag, *arbiter_lag, *up_t, *ready_t, *limit,
+        {series: 'valkeyraft_arbiter_retained_bytes{job="valkeyraft", instance="t"}', values: '0+21474836x50 1073741824x10 16777216x700'},
+        {series: 'valkeyraft_arbiter_hold{job="valkeyraft", instance="t"}', values: '0x50 1x10 0x700'},
+        {series: 'valkeyraft_write_hold{job="valkeyraft", instance="n0"}', values: '0x50 1x10 0x700'},
+        {series: 'valkeyraft_write_hold_seconds{job="valkeyraft", instance="n0"}', values: '_x50 0+15x10 stale'},
+      ]
+    promql_expr_test:
+      # above the half since 6m30s
+      - {expr: *firing, eval_time: 11m15s, exp_samples: []}
+      - expr: *firing
+        eval_time: 12m
+        exp_samples:
+          - &LogFills_t {labels: '{alertname="ValkeyRaftArbiterLogFills", instance="t"}', value: 1}
+      - expr: *firing
+        eval_time: 13m30s
+        exp_samples:
+          - *LogFills_t
+          - {labels: '{alertname="ValkeyRaftWritesHeld", instance="n0"}', value: 1}
+      - {expr: *firing, eval_time: 16m, exp_samples: []}
+
+  # n1 is lost and n0 has started again: it hears the arbiter and says catching_up, which no other alert names
+  # before ten minutes
+  - name: the arbiter waits for the word of a lost node
+    interval: 15s
+    input_series:
+      [
+        *up0, *turn, *queue, *unready, *quorum0, *up_t, *limit,
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="n0", role="data", reason="catching_up"}', values: '1x800'},
+        {series: 'valkeyraft_ready{job="valkeyraft", instance="t", role="arbiter"}', values: '0x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="t", role="arbiter", reason="no_quorum"}', values: '1x800'},
+        {series: 'valkeyraft_arbiter_behind_base{job="valkeyraft", instance="t"}', values: '1x800'},
+        {series: 'valkeyraft_arbiter_behind_base_seconds{job="valkeyraft", instance="t"}', values: '0+15x800'},
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 1m, exp_samples: []}
+      - expr: *firing
+        eval_time: 1m15s
+        exp_samples:
+          - &Waits_t {labels: '{alertname="ValkeyRaftArbiterWaits", instance="t"}', value: 1}
+
+  # both arbiters lack as many slots, and only one of them a change of the members
+  - name: the arbiter of east lacks a change
+    interval: 15s
+    input_series:
+      [
+        {series: 'valkeyraft_quorum_arbiter_lag_slots{job="valkeyraft", instance="n0", cluster="east"}', values: '40x800'},
+        {series: 'valkeyraft_quorum_arbiter_lag_epochs{job="valkeyraft", instance="n0", cluster="east"}', values: '1x40 0x760'},
+        {series: 'valkeyraft_ready{job="valkeyraft", instance="t", cluster="east", role="arbiter"}', values: '1x800'},
+        {series: 'valkeyraft_quorum_arbiter_lag_slots{job="valkeyraft", instance="n0", cluster="west"}', values: '40x800'},
+        {series: 'valkeyraft_quorum_arbiter_lag_epochs{job="valkeyraft", instance="n0", cluster="west"}', values: '0x800'},
+        {series: 'valkeyraft_ready{job="valkeyraft", instance="t", cluster="west", role="arbiter"}', values: '1x800'},
+      ]
+    promql_expr_test:
+      - {expr: *of_clusters, eval_time: 45s, exp_samples: []}
+      - expr: *of_clusters
+        eval_time: 1m
+        exp_samples:
+          - {labels: '{alertname="ValkeyRaftArbiterOldEpoch", cluster="east", instance="n0"}', value: 1}
+      - {expr: *of_clusters, eval_time: 10m15s, exp_samples: []}
+
+  # an arbiter that fetches a long log is no data node, and the same rule tells of it
+  - name: an arbiter far behind
+    interval: 15s
+    input_series:
+      [
+        *up_t, *limit,
+        {series: 'valkeyraft_cursor_lag_slots{job="valkeyraft", instance="t"}', values: '20000x800'},
+        {series: 'valkeyraft_ready{job="valkeyraft", instance="t", role="arbiter"}', values: '0x800'},
+        {series: 'valkeyraft_not_ready{job="valkeyraft", instance="t", role="arbiter", reason="behind"}', values: '1x800'},
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 45s, exp_samples: []}
+      - expr: *firing
+        eval_time: 5m
+        exp_samples:
+          - {labels: '{alertname="ValkeyRaftBehind", instance="t"}', value: 1}
+
+  # n0 does not hear n1, and the third node hears both
+  - name: two nodes do not hear each other
+    interval: 15s
+    input_series:
+      [
+        *up0, *start, *ready0, *turn, *nodes0, *quorum0, *margin0, *complete0,
+        {series: 'valkeyraft_quorum_heard{job="valkeyraft", instance="n0"}', values: '2x800'},
+        {series: 'valkeyraft_quorum_apart{job="valkeyraft", instance="n0"}', values: '1x20 0x700'},
+        {series: 'valkeyraft_quorum_apart_seconds{job="valkeyraft", instance="n0"}', values: '0+15x20 stale'},
+      ]
+    promql_expr_test:
+      - {expr: *firing, eval_time: 1m, exp_samples: []}
+      - expr: *firing
+        eval_time: 2m
+        exp_samples:
+          - {labels: '{alertname="ValkeyRaftApart", instance="n0"}', value: 1}
+      - expr: *firing
+        eval_time: 6m
+        exp_samples:
+          - {labels: '{alertname="ValkeyRaftMemberMissing", instance="n0"}', value: 1}

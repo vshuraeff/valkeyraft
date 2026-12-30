@@ -1,0 +1,62 @@
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+']
+
+permissions: {}
+concurrency: release
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check the tag and the full gate on master
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor HEAD origin/master
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yaml/runs?branch=master&event=workflow_dispatch&status=success&head_sha=$GITHUB_SHA" --jq '.workflow_runs[].id')
+          for id in $runs; do
+            jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --jq '.jobs[] | select(.name == "full" and .conclusion == "success") | .head_sha')
+            if [[ $jobs == "$GITHUB_SHA" ]]; then
+              echo "full gate passed in run $id"
+              exit 0
+            fi
+          done
+          echo "no successful full gate on $GITHUB_SHA" >&2
+          exit 1
+
+  release:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # it holds DOCKERHUB_TOKEN, which can write to the repository on Docker Hub
+    environment: release
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish the tested digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          docker buildx create --driver docker-container --use
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io --username "$GITHUB_REPOSITORY_OWNER" --password-stdin
+          bash ci/release.sh --publish "$GITHUB_REF_NAME"

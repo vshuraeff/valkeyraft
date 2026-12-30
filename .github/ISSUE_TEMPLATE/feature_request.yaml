@@ -1,0 +1,16 @@
+name: Feature request
+description: Something that ValkeyRaft cannot do yet
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What do you want to do, and what stops you today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Your proposal
+      description: What ValkeyRaft should do. If Valkey has it, name the command or the setting. Leave this empty if you do not know.

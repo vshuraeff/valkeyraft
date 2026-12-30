@@ -1,0 +1,17 @@
+# the arbiter of the demo with two nodes and an arbiter (deploy/compose.dual.yaml). it has no backend, no clients and no
+# feed, and a key for one of them is refused
+cluster_name = "compose-dual"
+allow_insecure = ["peers"]
+node_id = 2
+role = "arbiter"
+peer_addr = "0.0.0.0:7100"
+admin_addr = "127.0.0.1:7200"
+wal_dir = "/data/wal"
+# MiB of the log that it keeps in memory for a node that is away. its host needs more memory than that
+arbiter_backlog_max_mb = 1024
+# the same list on all nodes, including this one
+members = [
+    {id = 0, addr = "valkeyraft-0:7100"},
+    {id = 1, addr = "valkeyraft-1:7100"},
+    {id = 2, addr = "valkeyraft-2:7100", role = "arbiter"},
+]

@@ -1,0 +1,17 @@
+[package]
+name = "valkeyraft-proto"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+bytes.workspace = true
+serde = { workspace = true, features = ["rc"] }
+sha1_smol.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+postcard.workspace = true
+

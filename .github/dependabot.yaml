@@ -1,0 +1,35 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directories: ["/", "/bench/raft"]
+    schedule:
+      interval: weekly
+    groups:
+      cargo:
+        patterns: ["*"]
+    ignore:
+      # docs/decisions.md fixes both: openraft to one version, and the form of the log to postcard 1
+      - dependency-name: openraft
+      - dependency-name: postcard
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # the Dockerfile only. the compose files are another ecosystem, docker-compose, which must not be added: the
+  # image of Valkey changes with the contract alone (docs/decisions.md section 2)
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule:
+      interval: weekly
+    groups:
+      images:
+        patterns: ["*"]
+    ignore:
+      # this image has the version of rust-toolchain.toml. change both together
+      - dependency-name: rust

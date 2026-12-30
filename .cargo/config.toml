@@ -1,0 +1,2 @@
+[alias]
+gate = "run --quiet --offline --locked --package valkeyraft-gate --"

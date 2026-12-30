@@ -1,0 +1,78 @@
+# node 0 of the compose demo (deploy/compose.yaml). see docs/operations/configure.md.
+# its backend is service valkey-0, on a unix socket in a volume that only these two mount.
+cluster_name = "compose"
+# the demo connects peers across containers without TLS and publishes a client port without a password
+allow_insecure = ["peers", "clients"]
+# for mutual TLS, mount this node's files, remove "peers" above and enable on all nodes together
+# peer_tls = {cert = "/tls/node-0.pem", key = "/tls/node-0.key", ca = "/tls/ca.pem"}
+node_id = 0
+client_addr = "0.0.0.0:7000"
+peer_addr = "0.0.0.0:7100"
+backend_addr = "unix:/run/valkeyraft/valkey.sock"
+wal_dir = "/data/wal"
+# backup_dir = "/backups" # off while commented: where RING BACKUP writes, a directory that uid 10001 can write
+fsync = "always"
+default_mode = "quorum"
+debug_faults = false
+heartbeat_ms = 50
+suspect_ms = 500
+lease_ms = 1500
+max_skew_ms = 2000
+read_pool = 8
+# client connections that this node serves at a time (1..65000); one more gets an error and is closed.
+# the node needs an open file for each, and some hundred more
+max_clients = 1024
+# where the node answers /livez, /readyz, /status and /metrics over HTTP. whoever reaches this port gets the
+# state and the counters of the node, but no data, no user and no address of a client, so keep it off public
+# networks. without this setting nothing listens there. `valkeyraft probe live|ready|status --config
+# <this file>` asks it from inside the container
+admin_addr = "127.0.0.1:7200"
+# where the node listens for its own backend while it gives it a dataset (decisions C10), and the name under
+# which valkey-0 dials it: the address of the node on the network pair-0, where nobody else is. port 0 takes
+# a free one
+feed_listen = "feed-0:0"
+feed_advertise = "feed-0"
+# the longest time of a stop by SIGTERM (4000..600000). docker kills a node that needs more than 10 s
+drain_timeout_ms = 8000
+# how long the node still serves its clients before that, while /readyz is 503 (0..600000). it is for a
+# load balancer, and it adds to the time that docker sees
+drain_delay_ms = 0
+# form of the log on stderr: "text" or "json". RUST_LOG sets the level
+log_format = "text"
+# MiB of output that this node accepts for its open subscribed clients together: at the total the one
+# that holds most is closed (decisions B4). 0 = no total
+subscriber_memory_mb = 1024
+# MiB that the unfinished requests and the queued transactions of all clients take together (64..1048576).
+# the client that asks for more gets an error and is closed (decisions B4); a command without room in the
+# queue of its MULTI is refused, but its client stays and EXEC aborts. 16 KiB of each do not count
+request_memory_mb = 512
+# background reap of expired keys (decisions B8): pause between scans, 0 turns it off, and the keys of
+# one Reap entry (1..4096). the same on every node
+reap_interval_ms = 1000
+reap_batch = 256
+# password of the initial client user `default` (decisions B6), the same on every node: from a
+# file (one trailing newline is dropped) or an environment variable, never this file. without
+# either, `default` needs no password
+# password_file = "/run/secrets/valkeyraft-password"
+# password_env = "VALKEYRAFT_PASSWORD"
+# the way back when nobody can sign in as an administrator (decisions B6): a socket for this command, which
+# gives `default` its rights again, here at once and on the other nodes as they catch up:
+# `valkeyraft recover-access --config <this file>`. only the user of the node and root get through. it stands
+# in a directory that no other container mounts, never in the one of the backend socket
+# control_socket = "/run/valkeyraft-control/control.sock"
+
+# the same list on all nodes, including this one
+[[members]]
+id = 0
+addr = "valkeyraft-0:7100"
+role = "member"
+
+[[members]]
+id = 1
+addr = "valkeyraft-1:7100"
+role = "member"
+
+[[members]]
+id = 2
+addr = "valkeyraft-2:7100"
+role = "member"

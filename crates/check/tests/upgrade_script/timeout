@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# called as `timeout -k 5 <limit> <command>`. it runs the command without a limit, so no case ends for one because the
+# host is busy. in a case with `late=1` the time of the first stop is over, and only for the limit that the longest
+# stop of a node needs
+late=0
+eval "$CASE"
+[[ $1 == -k && $2 == 5 && $3 =~ ^[1-9][0-9]*$ ]] || { echo "timeout $*" >> "$CALLS"; exit 125; }
+shift 2
+code=0
+"${@:2}" || code=$?
+case "$late $*" in
+"1 1230 docker compose stop --timeout 1210 a" | "1 1230 bash "*"/driver stop a next") exit 124 ;;
+esac
+exit "$code"

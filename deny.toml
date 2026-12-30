@@ -1,0 +1,19 @@
+# postcard uses std only. its default heapless feature would bring in
+# atomic-polyfill, which has no maintainer (RUSTSEC-2023-0089).
+
+[licenses]
+allow = [
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

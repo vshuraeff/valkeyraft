@@ -1,0 +1,275 @@
+# alert rules for prometheus. how to use them: docs/E2E.md. their series are in alerts.test.yaml, and
+# `bash ci/monitoring.sh` checks both. an expression stands on one line: a unit test of valkeyraft-server reads
+# it there and compares names and labels with what a node exports.
+# two clusters can have the same names of jobs and instances, so a rule keeps every label that the scrape adds: it
+# has no `on` and no `by`, and `ignoring` names only labels of the metrics.
+# the thresholds are start values and no measured limits. 50000 slots are about one second of replay. a flush shows
+# no progress while it runs, so 600 s has to be above the FLUSHALL SYNC of the largest dataset.
+# the annotation runbook is relative to the operator documents
+groups:
+  - name: valkeyraft
+    rules:
+      - alert: ValkeyRaftTlsReload
+        expr: valkeyraft_tls_reload_pending == 1
+        for: 15m
+        labels: {severity: critical}
+        annotations:
+          runbook: "runbook.md#certificates"
+          summary: "check tls_reload warnings on {{ $labels.instance }} and the CA files of its peers"
+      - alert: ValkeyRaftCertificateExpiry
+        expr: valkeyraft_tls_certificate_expiry_timestamp_seconds - time() < 14 * 86400
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#certificates"
+          summary: "renew the {{ $labels.use }} certificate of {{ $labels.instance }} before expiry"
+      # the answer of the node itself. while a change of the voters is on its way it needs a majority of two rings, and
+      # quorum_votes and quorum_size count the new one alone
+      - alert: ValkeyRaftNoQuorum
+        expr: valkeyraft_quorum == 0
+        for: 15s
+        labels: {severity: critical}
+        annotations:
+          runbook: "runbook.md#quorum-lost"
+          summary: "{{ $labels.instance }} has no quorum and refuses reads and writes"
+      # a cluster of one or two never has a margin, so a voter has to be missing
+      - alert: ValkeyRaftNoMargin
+        expr: valkeyraft_quorum == 1 and valkeyraft_quorum_margin == 0 and valkeyraft_quorum_missing > 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          runbook: "runbook.md#node-down"
+          summary: "{{ $labels.instance }} has just a quorum: the next fault ends the service"
+      - alert: ValkeyRaftMemberMissing
+        expr: valkeyraft_quorum_heard < valkeyraft_cluster_nodes
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#node-down"
+          summary: "{{ $labels.instance }} hears only {{ $value }} members, itself included"
+      # a start that reads a long log gives this warning too: look at the progress in /status, and do not stop a node
+      # that makes progress. a planned stop does not give it
+      - alert: ValkeyRaftNodeNotReady
+        expr: valkeyraft_ready == 0 unless ignoring (reason) valkeyraft_not_ready{reason="draining"} == 1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#not-ready"
+          summary: "{{ $labels.instance }} has not been ready for 10 minutes"
+      # the settings allow 20 minutes at most: drain_delay_ms and drain_timeout_ms, 10 each. a stop that takes longer does
+      # not end by itself, and a shorter limit would warn about one that does what it was told
+      - alert: ValkeyRaftDrainStuck
+        expr: valkeyraft_not_ready{reason="draining"} == 1
+        for: 21m
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#not-ready"
+          summary: "{{ $labels.instance }} was told to stop 21 minutes ago and still runs"
+      # absent before the first turn, so a start of any length is silent
+      - alert: ValkeyRaftStalled
+        expr: valkeyraft_actor_turn_age_seconds > 10
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          runbook: "runbook.md#stalled-node"
+          summary: "{{ $labels.instance }} stands still, in most cases in a write or a sync of its log"
+      - alert: ValkeyRaftRestarts
+        expr: changes(valkeyraft_process_start_time_seconds[30m]) > 3
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#not-ready"
+          summary: "{{ $labels.instance }} started {{ $value }} times in 30 minutes"
+      - alert: ValkeyRaftOperatorNeeded
+        expr: valkeyraft_not_ready{reason=~"backend_kept|backend_ahead|foreign_data|no_base_file|no_base_t_eff|too_few_witnesses|lost_log|rolled_back"} == 1
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          runbook: 'runbook.md#{{ $labels.reason | reReplaceAll "_" "-" }}'
+          summary: "{{ $labels.instance }} waits for an operator: {{ $labels.reason }}"
+      # only a refusal that keeps this node from its work: while it joins, or when too few peers remain. a ready node
+      # names the peer that it refuses in /status only
+      - alert: ValkeyRaftPeerRefused
+        expr: valkeyraft_not_ready{reason="peer_refused"} == 1
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          runbook: "runbook.md#peer-refused"
+          summary: "{{ $labels.instance }} and its peers refuse each other, /status says why"
+      # the job of the scrape has to have this name
+      - alert: ValkeyRaftDown
+        expr: up{job="valkeyraft"} == 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#node-down"
+          summary: "{{ $labels.instance }} does not answer the scrape"
+      # the oldest slot is old by itself in a rebuild, which ValkeyRaftRebuildStuck watches. a rebuild without a quorum
+      # has the reason no_quorum, and only the age of its progress tells it. in a stalled node the number is old
+      - alert: ValkeyRaftApplyStuck
+        expr: valkeyraft_apply_oldest_seconds > 30 unless ignoring (role, reason) (valkeyraft_not_ready{reason=~"stalled|rebuilding|catching_up|log_cut|backend_kept|backend_ahead|foreign_data|no_base_file|no_base_t_eff|lost_log|rolled_back"} == 1 or valkeyraft_rebuild_progress_age_seconds)
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          runbook: "runbook.md#hung-backend"
+          summary: "a slot of {{ $labels.instance }} has waited {{ $value | humanizeDuration }} for its backend"
+      - alert: ValkeyRaftRebuildStuck
+        expr: valkeyraft_rebuild_progress_age_seconds > 600
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          runbook: "runbook.md#hung-backend"
+          summary: "the rebuild of {{ $labels.instance }} has made no progress for {{ $value | humanizeDuration }}"
+      - alert: ValkeyRaftApplyLag
+        expr: valkeyraft_apply_queue_slots > 50000
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#slow-node"
+          summary: "the backend of {{ $labels.instance }} is {{ $value }} slots behind its log"
+      # clients of a data node get an error, and the other nodes go on. a node that applies what it missed has another
+      # reason word
+      - alert: ValkeyRaftBehind
+        expr: valkeyraft_cursor_lag_slots and ignoring (role, reason) valkeyraft_not_ready{reason="behind"} == 1
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#behind"
+          summary: "{{ $labels.instance }} is {{ $value }} slots behind the cluster and not ready"
+      # one a second is about each twentieth heartbeat at 50 ms. it was not measured on a real network
+      - alert: ValkeyRaftGiveWayShort
+        expr: rate(valkeyraft_ahead_short_total[5m]) > 1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#claim-too-short"
+          summary: "{{ $labels.instance }} gives way and cannot claim as far ahead as the others write"
+      # the arbiter cannot cut its log while a master is away or far behind
+      - alert: ValkeyRaftArbiterLogFills
+        expr: valkeyraft_arbiter_retained_bytes / valkeyraft_arbiter_limit_bytes > 0.5
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#the-log-of-the-arbiter-fills"
+          summary: "the log of the arbiter {{ $labels.instance }} has {{ $value | humanizePercentage }} of its limit, and at the limit no write is taken"
+      - alert: ValkeyRaftWritesHeld
+        expr: valkeyraft_write_hold == 1
+        for: 15s
+        labels: {severity: critical}
+        annotations:
+          runbook: "runbook.md#the-log-of-the-arbiter-fills"
+          summary: "{{ $labels.instance }} takes no writes, because the log of the arbiter is full"
+      # with all masters there it gets over the gap within seconds. so a master is lost, and no reason word says it: the
+      # master that is left can say catching_up for ever
+      - alert: ValkeyRaftArbiterWaits
+        expr: valkeyraft_arbiter_behind_base_seconds > 60
+        labels: {severity: critical}
+        annotations:
+          runbook: "runbook.md#the-arbiter-waits"
+          summary: "the arbiter {{ $labels.instance }} has needed a part of the log that no other node has for {{ $value | humanizeDuration }}: do not restart the masters"
+      # it lacks a change of the members that is in effect on the node that reports this, though its log can be almost as
+      # long. it gets one with the log, in most cases within a second
+      - alert: ValkeyRaftArbiterOldEpoch
+        expr: valkeyraft_quorum_arbiter_lag_epochs > 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          runbook: "runbook.md#the-arbiter-lacks-a-change"
+          summary: "{{ $labels.instance }} hears an arbiter that lacks {{ $value }} changes of the members: do not stop or restart a node"
+      # the other node lives. a stopped one, or one that nobody hears, has ValkeyRaftMemberMissing
+      - alert: ValkeyRaftApart
+        expr: valkeyraft_quorum_apart_seconds > 60
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#two-nodes-do-not-hear-each-other"
+          summary: "{{ $labels.instance }} has not heard a node for {{ $value | humanizeDuration }} that another one hears"
+      - alert: ValkeyRaftSlowSync
+        expr: histogram_quantile(0.99, rate(valkeyraft_wal_sync_seconds_bucket[5m])) > 0.1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#slow-node"
+          summary: "one of 100 syncs of the log of {{ $labels.instance }} takes {{ $value | humanizeDuration }} or more"
+      - alert: ValkeyRaftDiskWillFill
+        # a prediction can still see older samples after the current sample is absent
+        expr: (predict_linear(valkeyraft_wal_free_bytes[1h], 6 * 3600) < 0 or valkeyraft_wal_free_bytes < 2e9) and valkeyraft_wal_free_bytes
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          runbook: "runbook.md#full-disk"
+          summary: "the WAL volume of {{ $labels.instance }} has less than 2 GB free or may fill within 6 hours"
+      # the peak includes the slot threshold. before the first measurement use the threshold alone
+      - alert: ValkeyRaftBaseLogGrowing
+        expr: (valkeyraft_base_log_slots > 2 * (valkeyraft_base_log_slots_peak or valkeyraft_base_log_slots_threshold) or valkeyraft_base_log_bytes > 2 * valkeyraft_base_log_bytes_threshold) unless ignoring (role, reason) (valkeyraft_not_ready{reason=~"backend_kept|backend_ahead|foreign_data|no_base_file|no_base_t_eff|too_few_witnesses|lost_log|rolled_back"} == 1)
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#no-own-base-files"
+          summary: "{{ $labels.instance }} exceeds twice the expected peak in slots or twice the byte threshold above its newest base file"
+      - alert: ValkeyRaftFeedUnproved
+        expr: (valkeyraft_feed_proven == 0) unless ignoring (role, reason) (valkeyraft_not_ready{reason=~"backend_kept|backend_ahead|foreign_data|no_base_file|no_base_t_eff|too_few_witnesses|lost_log|rolled_back"} == 1)
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#no-own-base-files"
+          summary: "{{ $labels.instance }} has no proof that its backend can load a base file with these settings"
+      - alert: ValkeyRaftBaseSpace
+        expr: increase(valkeyraft_base_tight_total[1d]) > 0 or valkeyraft_base_dir_free_files < 1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#no-own-base-files"
+          summary: "{{ $labels.instance }} had to remove an older base file early or lacks space for the next file"
+      - alert: ValkeyRaftBaseSetAside
+        expr: increase(valkeyraft_base_set_aside_total[1d]) > 0
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#no-own-base-files"
+          summary: "{{ $labels.instance }} took a damaged base file out of use in the past day"
+      - alert: ValkeyRaftAuditFinding
+        expr: valkeyraft_apply_audit_findings_total > 0
+        labels: {severity: critical}
+        annotations:
+          runbook: "runbook.md#audit-finding"
+          summary: "{{ $labels.instance }} found a wrong deadline rule in audit mode. Each dataset with a slot in apply_needed_from can be wrong, including this one. Keep datasets with none. Set always on all nodes and follow the runbook. A restart ends this alert and proves nothing about the data."
+      - alert: ValkeyRaftTakesFail
+        expr: valkeyraft_base_takes_failed_in_row >= 3
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#no-own-base-files"
+          summary: "{{ $labels.instance }} has failed to make a base file {{ $value }} times in a row"
+      # a node whose own takes succeed never does this, so one file is enough. for a node that waits for an operator
+      # ValkeyRaftOperatorNeeded fires too
+      - alert: ValkeyRaftForeignBaseFiles
+        expr: increase(valkeyraft_base_fetched_total{reason="cannot_take"}[1h]) > 0
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#no-own-base-files"
+          summary: "{{ $labels.instance }} cannot make base files and has fetched one of another node"
+      - alert: ValkeyRaftClockOffset
+        expr: abs(valkeyraft_peer_clock_offset_seconds) > 0.5
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#clock-skew"
+          summary: "the clocks of {{ $labels.instance }} and node {{ $labels.peer }} differ by {{ $value | humanizeDuration }}"
+      # more than two: prometheus extrapolates to the full hour, so two of them give a little more than 2
+      - alert: ValkeyRaftRebuilds
+        expr: increase(valkeyraft_backend_rebuilds_total[1h]) > 2.5
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#backend-restart"
+          summary: "{{ $labels.instance }} has rebuilt its backend more than twice in an hour"
+      # it has no bound (decisions C15), and an open of the backend that takes long is a node that is away for long
+      - alert: ValkeyRaftAclLog
+        expr: valkeyraft_acl_log_entries >= 100000
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          runbook: "runbook.md#acl-log"
+          summary: "the ACL log of {{ $labels.instance }} has {{ $value }} entries, and each open of its backend reads them all"
+      - alert: ValkeyRaftInsecure
+        expr: valkeyraft_insecure == 1
+        for: 1h
+        labels: {severity: info}
+        annotations:
+          runbook: "security.md"
+          summary: "{{ $labels.instance }} runs with {{ $labels.part }}"
