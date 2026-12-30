@@ -6,12 +6,12 @@ use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::{Duration, Instant};
 
 use rustix::fs::{FlockOperation, flock};
 use rustix::process::{Pid, Signal, kill_process};
 use valkeyraft_server::config::{MEMBER_SETTINGS, Rule, SETTINGS, Setting};
+use valkeyraft_testbed::{free_addr, free_port};
 
 const BIN: &str = env!("CARGO_BIN_EXE_valkeyraft");
 
@@ -72,31 +72,6 @@ fn start(file: &Path) -> Command {
         .arg(file)
         .current_dir(file.parent().unwrap());
     command
-}
-
-/// an address for a listener of the node. its port is below those that the system hands out by itself, so no
-/// other test gets it before the node does
-fn free_addr() -> String {
-    loop {
-        let addr = free_port().local_addr().unwrap();
-        // a process that another test starts just then has a copy of the listener until its exec
-        if TcpStream::connect(addr).is_err() {
-            return addr.to_string();
-        }
-    }
-}
-
-/// the same, held
-fn free_port() -> TcpListener {
-    static NEXT: AtomicU16 = AtomicU16::new(0);
-    // clear of the lanes of the scenarios too, from 17000 on
-    let first = 20_000 + (std::process::id() % 100) as u16 * 100;
-    loop {
-        let port = first + NEXT.fetch_add(1, Ordering::Relaxed) % 100;
-        if let Ok(listener) = TcpListener::bind(("127.0.0.1", port)) {
-            return listener;
-        }
-    }
 }
 
 fn check_config(file: &Path) -> Output {

@@ -499,9 +499,8 @@ async fn a_load_passes_a_hundred_silent_connections() {
     let c = backend();
     let mut applier = applier(&c.addr).await;
     let (rdb, end) = rdb_of(&mut applier).await;
-    let reserved = TcpListener::bind(LISTEN).await.unwrap();
-    let port = reserved.local_addr().unwrap().port();
-    drop(reserved);
+    let addr: std::net::SocketAddr = valkeyraft_testbed::free_addr().parse().unwrap();
+    let port = addr.port();
     let listen = LISTEN.replace(":0", &format!(":{port}"));
     let feed = Feed::bind(&listen, ADVERTISE).await.unwrap();
     let mut strangers = Vec::new();

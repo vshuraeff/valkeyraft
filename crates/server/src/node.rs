@@ -5219,7 +5219,9 @@ mod tests {
     }
 
     pub(super) async fn peer_test_config(dir: &tempfile::TempDir, peer: &TcpListener) -> Config {
-        let down = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let down = TcpListener::bind(valkeyraft_testbed::free_addr())
+            .await
+            .unwrap();
         two_peers(dir, [peer, &down])
     }
 
@@ -5365,9 +5367,7 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let peer = TcpListener::bind("127.0.0.1:0").await.unwrap();
             let mut config = peer_test_config(&dir, &peer).await;
-            let free = TcpListener::bind("127.0.0.1:0").await.unwrap();
-            config.peer_addr = free.local_addr().unwrap().to_string();
-            drop(free);
+            config.peer_addr = valkeyraft_testbed::free_addr();
             config.cluster_name = "transport-test".into();
             let status = Arc::new(Status::new(&config));
             let opened = wal::open(&config, &status).unwrap();
@@ -5449,9 +5449,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let peer = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let mut config = peer_test_config(&dir, &peer).await;
-        let free = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        config.peer_addr = free.local_addr().unwrap().to_string();
-        drop(free);
+        config.peer_addr = valkeyraft_testbed::free_addr();
         let mut node = open(config).await;
         let calls = async |node: &Node, id: NodeId, dial| {
             let mut link = TcpStream::connect(&node.config.peer_addr).await.unwrap();
@@ -6245,9 +6243,7 @@ mod tests {
         drop(node_wal);
         until_free(&config.wal_dir);
 
-        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = free.local_addr().unwrap().to_string();
-        drop(free);
+        let addr = valkeyraft_testbed::free_addr();
         let status = Arc::new(Status::new(&config));
         let _admin = crate::admin_http::start(Some(&addr), status.clone())
             .await
@@ -6626,9 +6622,7 @@ mod tests {
     #[tokio::test]
     async fn a_rebuilt_backend_stays_loading_until_the_acknowledged_slot_is_applied() {
         let dir = tempfile::tempdir().unwrap();
-        let down = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let down_addr = down.local_addr().unwrap().to_string();
-        drop(down);
+        let down_addr = valkeyraft_testbed::free_addr();
         let peer = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let config = node_config(
             &dir,
@@ -6715,10 +6709,9 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let mut peers = Vec::new();
             for id in [1, 2] {
-                let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
                 peers.push(Peer {
                     id,
-                    addr: listener.local_addr().unwrap().to_string(),
+                    addr: valkeyraft_testbed::free_addr(),
                 });
             }
             let config = node_config(&dir, peers);
@@ -6915,9 +6908,7 @@ mod tests {
     async fn a_promoted_node_counts_itself_once_it_reaches_its_fence() {
         let dir = tempfile::tempdir().unwrap();
         let witness = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let down = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let down_addr = down.local_addr().unwrap().to_string();
-        drop(down);
+        let down_addr = valkeyraft_testbed::free_addr();
         let config = node_config(
             &dir,
             vec![
@@ -7015,9 +7006,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut peers = Vec::new();
         for id in 1..=2 {
-            let down = TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let addr = down.local_addr().unwrap().to_string();
-            peers.push(Peer { id, addr });
+            peers.push(Peer {
+                id,
+                addr: valkeyraft_testbed::free_addr(),
+            });
         }
         let config = node_config(&dir, peers);
         let (clients, requests) = crate::api::clients(8);

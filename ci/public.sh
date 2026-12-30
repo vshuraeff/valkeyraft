@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # check the same files as the gate, including new files. print file, line and class,
-# never the text that it found.
+# never the text that it found. a file that git takes for binary has no text and is not read.
 #   bash ci/public.sh            one line for each line and class
 #   bash ci/public.sh --count    a table by directory and class instead
 # exit codes: 0 nothing found, 1 something found, 2 the check itself failed
@@ -387,12 +387,22 @@ links() {
 }
 
 names=$(git -c core.quotePath=off ls-files -co --exclude-standard)
-files=()
+all=()
 pages=()
 while IFS= read -r name; do
-    files+=("$name")
+    [[ -r $name ]] || {
+        printf '%s: cannot be read\n' "$name" >&2
+        exit 2
+    }
+    all+=("$name")
     [[ $name != *.md ]] || pages+=("$name")
 done <<<"$names"
+# those of them that have a text. a rule of .gitignore hides no file that git tracks
+texts=$(git --literal-pathspecs -c core.quotePath=off grep --untracked --no-exclude-standard -I -l -e '' -- "${all[@]}")
+files=()
+while IFS= read -r name; do
+    files+=("$name")
+done <<<"$texts"
 
 found=$(texts "${files[@]}")
 found+=$'\n'$(links <(printf '%s\n' "$names") ${pages[@]+"${pages[@]}"})

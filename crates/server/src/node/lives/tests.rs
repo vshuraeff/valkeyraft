@@ -1061,9 +1061,7 @@ async fn a_removed_node_gets_no_base_file_and_gives_none() {
     let peer = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let there = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mut config = peer_test_config(&dir, &peer).await;
-    let free = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    config.peer_addr = free.local_addr().unwrap().to_string();
-    drop(free);
+    config.peer_addr = valkeyraft_testbed::free_addr();
     let mut node = serves(open(config).await);
     let (to_store, _backend) = mpsc::unbounded_channel();
     node.to_store = to_store;

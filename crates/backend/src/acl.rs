@@ -359,9 +359,7 @@ mod tests {
     /// nothing is at the address: no reason to try for the whole time of the caller
     #[tokio::test]
     async fn a_refused_connection_ends_a_check() {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let mut check = AuthCheck::new(&listener.local_addr().unwrap().to_string());
-        drop(listener);
+        let mut check = AuthCheck::new(&valkeyraft_testbed::free_addr());
         let refused = checked(&mut check, "one", "abc").await;
         assert!(matches!(refused, Err(Error::Io(_))), "{refused:?}");
     }

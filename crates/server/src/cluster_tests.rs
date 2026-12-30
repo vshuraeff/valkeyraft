@@ -52,10 +52,9 @@ struct Node {
 }
 
 impl Node {
-    async fn start(mut config: Config, wal: tempfile::TempDir) -> Node {
+    async fn start(config: Config, wal: tempfile::TempDir) -> Node {
         let mut tasks = JoinSet::new();
         let listener = TcpListener::bind(&config.client_addr).await.unwrap();
-        config.client_addr = listener.local_addr().unwrap().to_string();
         let (clients, requests) = crate::api::clients(128);
         let (to_store, store) = mpsc::unbounded_channel();
         let (events, from_store) = mpsc::unbounded_channel();
@@ -573,10 +572,6 @@ pub(crate) fn container_feed() -> Lifecycle {
 
 /// a node of this process on free ports, without peers
 async fn config(id: u16, backend_addr: String) -> (Config, tempfile::TempDir) {
-    let free = async || {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        listener.local_addr().unwrap().to_string()
-    };
     let wal = tempfile::tempdir().unwrap();
     let config = Config {
         cluster_name: "test".into(),
@@ -584,8 +579,8 @@ async fn config(id: u16, backend_addr: String) -> (Config, tempfile::TempDir) {
         arbiter: false,
         first_arbiter: None,
         arbiter_backlog_max_mb: 1024,
-        client_addr: "127.0.0.1:0".into(),
-        peer_addr: free().await,
+        client_addr: valkeyraft_testbed::free_addr(),
+        peer_addr: valkeyraft_testbed::free_addr(),
         backend_addr,
         wal_dir: wal.path().to_path_buf(),
         admin_addr: None,

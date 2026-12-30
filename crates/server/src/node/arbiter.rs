@@ -316,9 +316,7 @@ mod tests {
 
         // the same from the log
         drop(node);
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        config.peer_addr = listener.local_addr().unwrap().to_string();
-        drop(listener);
+        config.peer_addr = valkeyraft_testbed::free_addr();
         let mut node = open(&config).await;
         node.tick();
         node.flush().unwrap();

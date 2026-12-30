@@ -2369,7 +2369,13 @@ pub(crate) mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let (one, two) = tokio::join!(TcpStream::connect(addr), listener.accept());
-        (one.unwrap(), two.unwrap().0)
+        let (one, two) = (one.unwrap(), two.unwrap().0);
+        // as on a link. without it linux holds a small write back until the other side confirms the one before,
+        // and a paused clock is seconds ahead by then
+        for stream in [&one, &two] {
+            stream.set_nodelay(true).unwrap();
+        }
+        (one, two)
     }
 
     fn arrivals(stream: TcpStream) -> Arrivals<TcpStream> {

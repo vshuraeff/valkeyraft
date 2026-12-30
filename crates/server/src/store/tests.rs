@@ -1104,8 +1104,9 @@ async fn start_probe(probe: Arc<Probe>) -> (Config, JoinHandle<()>) {
 async fn start_probes(
     process: impl Fn(usize) -> Arc<Probe> + Send + 'static,
 ) -> (Config, JoinHandle<()>) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
+    // some tests close it and open it again
+    let addr = valkeyraft_testbed::free_addr();
+    let listener = TcpListener::bind(&addr).await.unwrap();
     // removed with the server task
     let dir = tempfile::tempdir().unwrap();
     let wal_dir = dir.path().display().to_string();
@@ -1120,7 +1121,7 @@ async fn start_probes(
             tokio::spawn(serve(stream, probe));
         }
     });
-    (config_of(&addr.to_string(), &wal_dir), server)
+    (config_of(&addr, &wal_dir), server)
 }
 
 fn config_of(addr: &str, wal_dir: &str) -> Config {
@@ -6064,11 +6065,10 @@ const PAUSE: Duration = Duration::from_millis(100);
 
 /// the configurations of a cluster of three and the backends that they name. each takes `permits` INCR
 async fn three_nodes(lease_ms: u64, permits: usize) -> Vec<(Config, Arc<Probe>)> {
-    let free = [(); 3].map(|()| std::net::TcpListener::bind("127.0.0.1:0").unwrap());
-    let peers: Vec<_> = (0..)
-        .zip(free.map(|listener| listener.local_addr().unwrap().to_string()))
-        .map(|(id, addr)| Peer { id, addr })
-        .collect();
+    let peers = [0, 1, 2].map(|id| Peer {
+        id,
+        addr: valkeyraft_testbed::free_addr(),
+    });
     let mut nodes = Vec::new();
     for Peer { id, addr } in &peers {
         let probe = Arc::new(Probe {
@@ -6458,11 +6458,10 @@ async fn the_time_of_a_discarded_marker_reaches_no_write() {
             let logs = Logs::default();
             let _guard = logs.capture();
             let discarded = wall_ms() + 300_000;
-            let free = [(); 3].map(|()| std::net::TcpListener::bind("127.0.0.1:0").unwrap());
-            let peers: Vec<_> = (0..)
-                .zip(free.map(|listener| listener.local_addr().unwrap().to_string()))
-                .map(|(id, addr)| Peer { id, addr })
-                .collect();
+            let peers = [0, 1, 2].map(|id| Peer {
+                id,
+                addr: valkeyraft_testbed::free_addr(),
+            });
             let mut nodes = Vec::new();
             for Peer { id, addr } in &peers {
                 let probe = Arc::new(Probe::default());

@@ -86,7 +86,12 @@ EOF
 echo "key = 1 # ${unit}12" >a.toml
 echo "-- ${unit}12" >crates/a/src/c.lua
 echo "$home/untracked" >later
-echo later >.gitignore
+printf 'later\nkept\n' >.gitignore
+# tracked, whatever .gitignore says
+echo "$home/somebody" >kept
+git add --force kept
+# a picture has no text, also where its bytes look like one
+printf '\0\n# %s12\n%s/somebody\n' "$unit" "$home" >docs/picture.png
 
 pointers=$(printf 'docs/found.md:%s: pointer\n' 1 2 3 4 6 7 8 9 11 35)
 units=$(printf 'docs/found.md:%s: unit\n' 12 13 14)
@@ -99,7 +104,8 @@ crates/a/src/b.rs:1: unit
 crates/a/src/b.rs:2: pointer
 crates/a/src/b.rs:4: pointer
 crates/a/src/c.lua:1: unit
-$(printf '%s\n' "$pointers" "$units" "$homes" "$emails" "$addresses" "$links" | sort -t: -k2,2n)"
+$(printf '%s\n' "$pointers" "$units" "$homes" "$emails" "$addresses" "$links" | sort -t: -k2,2n)
+kept:1: home"
 
 # what only looks like one, and what the links above lead to
 cat >docs/near.md <<EOF
@@ -128,16 +134,22 @@ echo "let a: [${unit}12; 1] = b; // u8, https://example.org" >crates/a/src/near.
 
 want 1 "$found"
 want 1 'directory             pointer     unit     home    email  address     link    lines    files
-.                           0        1        0        0        0        0        1        1
+.                           0        1        1        0        0        0        2        2
 crates/a                    2        2        0        0        0        0        4        2
 docs                       10        3        3        2        6        8       32        1
-all                        12        6        3        2        6        8       37        4' --count
+all                        12        6        4        2        6        8       38        5' --count
 
-rm docs/found.md crates/a/src/b.rs crates/a/src/c.lua a.toml
+rm docs/found.md crates/a/src/b.rs crates/a/src/c.lua a.toml kept
 sed -i.bak 's/ \[d\](..\/a.toml)//' docs/near.md
 rm docs/near.md.bak
 want 0 ''
 want 0 '' --count
+
+# what the check cannot read is no file without a finding
+rm licenses/LICENSE-OTHER
+code=0
+bash ci/public.sh 2>/dev/null || code=$?
+[[ $code == 2 ]] || fail "a file that is gone: $code"
 
 # the forms of a comment. u_12 stands for a unit, and a line has `found` when the check must find it there
 forms() { sed "s/u_12/${unit}12/g"; }

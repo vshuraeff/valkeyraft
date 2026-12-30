@@ -1,15 +1,17 @@
 //! for tests only: valkey backends in containers that stay on the host, and the cleanup after a test
-//! process that is killed. docker creates, starts and removes containers for one after the other, which
+//! process that is killed, and free ports. docker creates, starts and removes containers for one after the other, which
 //! costs a test seconds. a kept container runs valkey-server in a loop instead: the end of the
 //! process is a new, empty one some milliseconds later.
 
 mod kept;
+mod ports;
 mod suite;
 mod will;
 
 use anyhow::{Context, ensure};
 
 pub use kept::{IDENTITY, Kept, LABEL, Profile};
+pub use ports::{free_addr, free_port};
 pub use suite::{ALONE_LOCK, ENV_FILE, HOST_LOCK, LOCK_DIR, Private, lease, profile, valkey_flags};
 pub use will::LastWill;
 

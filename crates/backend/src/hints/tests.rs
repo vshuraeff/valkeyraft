@@ -181,8 +181,9 @@ async fn a_failed_read_gives_fewer_members_and_costs_its_connection() {
     }
     until("cut connections", || seen.open.load(Ordering::SeqCst) == 1).await;
 
-    let nobody = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let hints = Hints::new(&nobody.local_addr().unwrap().to_string());
+    let addr = valkeyraft_testbed::free_addr();
+    let nobody = TcpListener::bind(&addr).await.unwrap();
+    let hints = Hints::new(&addr);
     hints.open("one");
     drop(nobody);
     assert_eq!(ask(&hints, &[(AB, 1)]).await, [NONE]);

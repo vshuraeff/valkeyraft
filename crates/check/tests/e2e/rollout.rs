@@ -3,7 +3,6 @@
 
 use std::{
     fs,
-    net::TcpListener,
     path::{Path, PathBuf},
     process::Command,
     time::{Duration, Instant},
@@ -168,14 +167,9 @@ async fn second_process(cluster: &Cluster, id: usize) {
     let contents = fs::read_to_string(cluster.dir().join(format!("node{id}.toml"))).unwrap();
     let mut config: toml::Table = contents.parse().unwrap();
     config.remove("admin_addr");
-    let listeners = ["client_addr", "peer_addr"].map(|key| {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        config.insert(
-            key.into(),
-            listener.local_addr().unwrap().to_string().into(),
-        );
-        listener
-    });
+    for key in ["client_addr", "peer_addr"] {
+        config.insert(key.into(), valkeyraft_testbed::free_addr().into());
+    }
     // a copy of the log first, and then an empty directory
     let dir = cluster.dir().join("second");
     lost_log::copy_dir(cluster.dir().join(format!("node{id}")), dir.clone());
@@ -183,7 +177,6 @@ async fn second_process(cluster: &Cluster, id: usize) {
     config.insert("backend_addr".into(), backend.addr().into());
     config.insert("wal_dir".into(), dir.display().to_string().into());
     fs::write(&path, toml::to_string(&config).unwrap()).unwrap();
-    drop(listeners);
     for said in ["duplicate_id", "this id has lost its log"] {
         let mut command = Supervised::command(&binary()).unwrap();
         let logs = fs::File::create(&log).unwrap();
@@ -219,13 +212,8 @@ async fn ops19_a_member_moves_to_another_peer_address() {
     let mut cluster = cluster().await;
     let path = cluster.dir().join("node2.toml");
     let mut config: toml::Table = fs::read_to_string(&path).unwrap().parse().unwrap();
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    config.insert(
-        "peer_addr".into(),
-        listener.local_addr().unwrap().to_string().into(),
-    );
+    config.insert("peer_addr".into(), valkeyraft_testbed::free_addr().into());
     fs::write(path, toml::to_string(&config).unwrap()).unwrap();
-    drop(listener);
     cluster.restart(2).await.unwrap();
     for id in 0..3 {
         wait_rollout(&cluster, id, "", "yes").await;

@@ -246,10 +246,9 @@ fn a_probe_passes_300_connections_that_do_nothing() {
 /// the test has the only worker of its runtime, and waits for the answer without giving it away
 #[tokio::test(flavor = "current_thread")]
 async fn it_answers_while_every_worker_of_the_node_is_blocked() {
-    let probe = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = probe.local_addr().unwrap();
-    drop(probe);
-    let _admin = start(Some(&addr.to_string()), status()).await.unwrap();
+    let addr = valkeyraft_testbed::free_addr();
+    let _admin = start(Some(&addr), status()).await.unwrap();
+    let addr = addr.parse().unwrap();
     let turns = Arc::new(AtomicU64::new(0));
     let counted = turns.clone();
     tokio::spawn(async move {
@@ -397,8 +396,6 @@ fn asking_gives_the_verdict_and_the_text() {
 
     let everywhere = super::ask(&format!("0.0.0.0:{}", addr.port()), Question::Live, &[]);
     assert_eq!(everywhere.unwrap(), (true, "alive".into()));
-    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let closed = silent.local_addr().unwrap().to_string();
-    drop(silent);
+    let closed = valkeyraft_testbed::free_addr();
     assert!(super::ask(&closed, Question::Live, &[]).is_err());
 }
