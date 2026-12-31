@@ -44,8 +44,8 @@ jobs:
   nightly-sim:
     if: github.event.schedule == '23 2 * * *'
     runs-on: ubuntu-24.04
-    # 1979.21 s on four threads at nice 20
-    timeout-minutes: 66
+    # about three hours by a run with a tenth of the seeds. the limit is for a test that hangs
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

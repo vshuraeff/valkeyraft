@@ -9,7 +9,7 @@ use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use rustix::fs::{FlockOperation, flock};
-use rustix::process::{Pid, Signal, kill_process};
+use rustix::process::{Pid, Resource, Signal, getrlimit, kill_process};
 use valkeyraft_server::config::{MEMBER_SETTINGS, Rule, SETTINGS, Setting};
 use valkeyraft_testbed::{free_addr, free_port};
 
@@ -943,6 +943,9 @@ fn loading_backend() -> String {
 /// the sums that the running node makes with its settings hold at both ends
 #[test]
 fn a_node_runs_with_every_number_at_its_limit() {
+    // the most clients need more open files than some systems give a process: there, as many as it has files for
+    // beside the fewer than 3000 of the rest
+    let files = getrlimit(Resource::Nofile).maximum.unwrap_or(u64::MAX);
     for at_last in [false, true] {
         let dir = tempfile::tempdir().unwrap();
         let addr = free_addr();
@@ -952,6 +955,10 @@ fn a_node_runs_with_every_number_at_its_limit() {
         for (name, _, rule) in SETTINGS.iter().filter(of_a_member) {
             match *rule {
                 Rule::Number(first, last) if *name != "node_id" => {
+                    let last = match *name {
+                        "max_clients" => last.min(files.saturating_sub(3000)),
+                        _ => last,
+                    };
                     set(&file, name, &if at_last { last } else { first }.to_string());
                 }
                 Rule::Decimal(first, last) => {
