@@ -397,6 +397,9 @@ async fn c8_under_a_constant_load_the_log_and_the_memory_reach_a_plateau() {
                 set.arg(format!("ll:{writer}:{}", turn % 8))
                     .arg(vec![b'x'; 64 << 10]);
                 assert_eq!(client.query(&set).await, Ok(Value::Okay));
+                // at most 24 MiB in a second. on a fast disk a take met the child of the last one, which the backend
+                // had not reaped yet, and waited a second, in which the log grew by eight intervals
+                sleep(Duration::from_millis(16)).await;
             }
         })
     });
@@ -439,9 +442,10 @@ async fn c8_under_a_constant_load_the_log_and_the_memory_reach_a_plateau() {
     for [first, second] in most {
         // two intervals, spread by node, the slots of a take, and the segments at both ends
         assert!(second[0] <= 3 * EVERY + 2 * SEGMENT, "{second:?}");
-        // whole segments go. without a cut the second half would add twelve intervals
+        // whole segments go. without a cut the second half would add twelve intervals, three times as much, to the log
+        // and to the memory. a short first half can miss the peak of the memory
         assert!(second[0] <= first[0] + SEGMENT, "{first:?}, {second:?}");
-        assert!(second[1] <= first[1] * 5 / 4, "{first:?}, {second:?}");
+        assert!(second[1] <= first[1] + SEGMENT, "{first:?}, {second:?}");
         // two, the one in work, and the one that waits for its removal
         assert!(second[2] <= 4, "{second:?}");
     }
@@ -1457,6 +1461,9 @@ async fn lives_on_files_of_peers(cluster: &Cluster) -> [[u64; 3]; 2] {
                 set.arg(format!("ll:{writer}:{}", turn % 8))
                     .arg(vec![b'x'; 64 << 10]);
                 assert_eq!(client.query(&set).await, Ok(Value::Okay));
+                // at most 16 MiB in a second: the bytes make an interval and not base_min_interval_s, in which a fast
+                // disk takes any number of them
+                sleep(Duration::from_millis(16)).await;
             }
         })
     });
@@ -1487,10 +1494,10 @@ async fn lives_on_files_of_peers(cluster: &Cluster) -> [[u64; 3]; 2] {
     let [first, second] = most;
     const SEGMENT: u64 = 64 << 20;
     // whole segments go, and the last cut of an interval can leave nearly one below the base, or none. an interval is
-    // as long as a segment here, so the two drift against each other, and the first half can miss the peak of that: a
+    // about half a segment here, so the two drift against each other, and the first half can miss the peak of that: a
     // segment for each end. without a cut the second half would add six intervals, none of them below a threshold
     assert!(second[0] <= first[0] + 2 * SEGMENT, "{most:?}");
-    assert!(second[1] <= first[1] * 5 / 4, "{most:?}");
+    assert!(second[1] <= first[1] + SEGMENT, "{most:?}");
     // two, the one that comes, and the one that waits for its removal
     assert!(second[2] <= 4, "{most:?}");
     most
