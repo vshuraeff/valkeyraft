@@ -907,7 +907,8 @@ async fn b6_a_revocation_closes_subscribers_on_every_node() {
         query(admin, &["PUBLISH", "r:c", message]).await;
         query(admin, &["SPUBLISH", "r:c", message]).await;
     };
-    let before_proposed = admin.info().await.unwrap().num("proposed_total").unwrap();
+    // chosen and not proposed: soon after the start a peer can close the slot of an entry, which gets another one then
+    let before_chosen = admin.info().await.unwrap().num("chosen_total").unwrap();
     let refused = admin
         .query(redis::cmd("ACL").arg(&[
             "SETUSER",
@@ -921,8 +922,8 @@ async fn b6_a_revocation_closes_subscribers_on_every_node() {
         "{refused:?}"
     );
     assert_eq!(
-        admin.info().await.unwrap().num("proposed_total"),
-        Some(before_proposed + 1)
+        admin.info().await.unwrap().num("chosen_total"),
+        Some(before_chosen + 1)
     );
     sync().await;
     publish(&mut admin, "after refusal").await;
