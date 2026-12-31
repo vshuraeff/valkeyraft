@@ -938,7 +938,8 @@ async fn a_wait_ends_with_the_service_and_not_with_the_lease() {
         count.try_recv().expect("an answer")
     };
     tokio::time::pause();
-    tokio::time::advance(Duration::from_secs(60)).await;
+    // at lease_ms itself the lease still holds
+    tokio::time::advance(Duration::from_millis(node.config.lease_ms + 1)).await;
     assert_eq!(node.admission(), Some(FENCED.into()));
     assert!(polls(&mut node).is_ok());
     node.take_outputs(vec![Output::Leaving]);

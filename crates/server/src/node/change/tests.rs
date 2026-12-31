@@ -168,7 +168,8 @@ async fn an_order_ends_with_the_quorum_as_unknown() {
     );
     assert!(node.unheard().is_empty());
     tokio::time::pause();
-    tokio::time::advance(Duration::from_secs(60)).await;
+    // at lease_ms itself the lease still holds
+    tokio::time::advance(Duration::from_millis(node.config.lease_ms + 1)).await;
     assert_eq!(node.admission(), Some(FENCED.into()));
     node.core.tick(node.now_ms());
     assert_eq!(node.unheard(), [1, 2]);
@@ -643,7 +644,7 @@ async fn a_pending_value_ends_with_the_service() {
         let expected = match end {
             "lease" => {
                 tokio::time::pause();
-                tokio::time::advance(Duration::from_secs(60)).await;
+                tokio::time::advance(Duration::from_millis(node.config.lease_ms + 1)).await;
                 node.finish_waiters(false);
                 FENCED
             }

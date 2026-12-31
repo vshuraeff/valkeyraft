@@ -10,7 +10,8 @@ async fn each_reopen_uses_the_configured_reap_mode() {
     let core = five();
     identity::record(&config.wal_dir, &run_id(0)).unwrap();
     let path = config.wal_dir.join("backend.run_id");
-    let inode = || std::fs::metadata(&path).unwrap().ino();
+    let inode = |file: &std::fs::File| file.metadata().unwrap().ino();
+    let open = || std::fs::File::open(&path).unwrap();
     for (offset, (mode, counts, needed_from)) in [
         (Always, (2, 0, 0), None),
         (Needed, (1, 1, 0), Some(2)),
@@ -22,14 +23,19 @@ async fn each_reopen_uses_the_configured_reap_mode() {
     {
         let slot = offset as Slot + 1;
         config.apply_reaps = mode;
-        let previous = inode();
+        // it stays open: ext4 gives the number of a file that is gone to the next one
+        let previous = open();
         let (local, status) = opened(&config, &probe, false, &core).await;
         let Local::Online(backend) = local.unwrap() else {
             panic!("{mode:?}: did not resume");
         };
         let mut applier = backend.applier;
         assert_eq!(applier.marker(), Some((slot - 1, slot - 1)));
-        assert_eq!(inode() != previous, mode == Needed, "{mode:?}");
+        assert_eq!(
+            inode(&open()) != inode(&previous),
+            mode == Needed,
+            "{mode:?}"
+        );
         assert_eq!(
             Record::load(&config.wal_dir).unwrap(),
             Some(Record {

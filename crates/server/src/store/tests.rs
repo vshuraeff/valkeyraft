@@ -3488,6 +3488,8 @@ async fn an_open_resumes_the_recorded_process_and_flushes_only_what_the_log_rebu
         }
         let before = recorded(&config);
         let inode = || std::fs::metadata(&path).map(|file| file.ino()).ok();
+        // it stays open: ext4 gives the number of a file that is gone to the next one
+        let _held = std::fs::File::open(&path);
         let written = inode();
 
         // the node answers SyncLog late: nothing may be flushed before its answer
