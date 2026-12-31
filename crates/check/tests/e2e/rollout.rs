@@ -218,6 +218,7 @@ async fn ops19_a_member_moves_to_another_peer_address() {
     for id in 0..3 {
         wait_rollout(&cluster, id, "", "yes").await;
     }
+    cluster.settled([2]).await.unwrap();
     let write = cluster
         .client(2)
         .query(redis::cmd("SET").arg("moved").arg("yes"))

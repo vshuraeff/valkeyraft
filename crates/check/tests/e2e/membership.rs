@@ -119,6 +119,7 @@ async fn m_seed_discovery_recovers_a_link_with_peer_tls() {
         .expect("link to the seed");
     cluster.wait_ready(0, cluster::READY_TIMEOUT).await.unwrap();
     assert_peer_tls(&cluster).await;
+    cluster.settled([0, 1]).await.expect("settled");
     set_and_read(&cluster, &[0, 1], "seed-discovery").await;
 }
 
@@ -778,6 +779,7 @@ async fn m_an_address_changes_beside_peer_addrs() {
         });
         cluster.restart(node).await.expect("ready");
     }
+    cluster.settled([0]).await.expect("settled");
     changes(&cluster, 0, &format!("ADDR 2 {new}")).await;
     cluster.kill(2);
     for node in [0, 1] {
@@ -808,6 +810,7 @@ async fn m_an_address_changes_beside_peer_addrs() {
             sleep(Duration::from_millis(50)).await;
         }
     }
+    cluster.settled(0..3).await.expect("settled");
     set_and_read(&cluster, &[0, 1, 2], "moved").await;
     cluster.kill(2);
     let there = TcpListener::bind(&new).await.unwrap();
@@ -830,6 +833,7 @@ async fn m_an_open_address_in_the_table_ends_a_start() {
         file.insert("allow_insecure".into(), parts.to_vec().into());
     });
     cluster.restart(0).await.expect("ready");
+    cluster.settled([0]).await.expect("settled");
     changes(&cluster, 0, &order).await;
     until_member(&cluster, 2, 1, &["addr=localhost:"]).await;
     cluster.kill(2);
@@ -846,6 +850,7 @@ async fn m_an_open_address_in_the_table_ends_a_start() {
         file.insert("peer_addrs".into(), entry.into());
     });
     cluster.restart(2).await.expect("ready");
+    cluster.settled(0..3).await.expect("settled");
     set_and_read(&cluster, &[0, 1, 2], "open").await;
 }
 

@@ -714,6 +714,8 @@ async fn a_log_only_install_ends_the_old_session() {
 #[ignore = "e2e: needs docker and the node binary, VR_E2E=1 (docs/E2E.md)"]
 async fn a_failed_feed_keeps_the_install_for_the_next_start() {
     let mut cluster = cluster_with(Turn::Any, BY_HAND).await;
+    // a kill in the middle of a batch leaves a marker that no start goes on from
+    cluster.quiesce(QUIESCE).await.unwrap();
     cluster.kill(0);
     others_pass(&cluster).await;
     let path = node_file(&cluster);

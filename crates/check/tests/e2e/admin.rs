@@ -53,6 +53,7 @@ async fn ops2_writes_reach_every_node_with_a_full_stderr_pipe() {
         .wait_ready(NODE, READY_TIMEOUT)
         .await
         .expect("ready");
+    cluster.settled([NODE]).await.expect("settled");
     let mut client = cluster.client(NODE);
     for n in 0..10 {
         assert_eq!(

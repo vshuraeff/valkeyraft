@@ -629,6 +629,7 @@ async fn c8_nodes_without_their_files_flush_no_backend() {
         before.0,
         "each node went on in its backend"
     );
+    cluster.settled(0..NODES).await.unwrap();
     let mut client = cluster.client(1);
     let written = client.query(cmd("SET").arg("ll:last").arg(1)).await;
     assert_eq!(written, Ok(Value::Okay));
@@ -1967,6 +1968,7 @@ async fn c14_restore_of_three_and_of_two_keeps_the_backup_slot() {
             .unwrap(),
         acl
     );
+    cluster.settled([VICTIM]).await.unwrap();
     cluster
         .client(VICTIM)
         .with_mode(Mode::Quorum)

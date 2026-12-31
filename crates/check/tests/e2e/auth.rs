@@ -375,7 +375,9 @@ async fn b6_acl_after_node_and_backend_restarts() {
             .any(|l| l.starts_with("user alice on #") && l.ends_with("-@all +get"))
     );
 
-    // the backend process stays: the node resumes at the marker and restores the ACL from db 16
+    // the backend process stays: the node resumes at the marker and restores the ACL from db 16. a kill in the
+    // middle of a batch would leave a marker that it cannot resume at
+    cluster.quiesce(READY_TIMEOUT).await.expect("quiesce");
     let boot = cluster.log_len(VICTIM);
     cluster.restart(VICTIM).await.expect("node restart");
     let log = cluster.log(VICTIM).split_off(boot);

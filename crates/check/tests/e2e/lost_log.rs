@@ -405,6 +405,7 @@ async fn a9_backends_ahead_of_every_log_are_named_and_kept() {
     cluster.restart_backend(0).await.expect("restart");
     cluster.start_node(0).expect("start node");
     cluster.wait_ready(0, READY_TIMEOUT).await.unwrap();
+    cluster.settled([0]).await.unwrap();
     let mut client = cluster.client(0).with_mode(Mode::Quorum);
     let mut n = 0;
     // R17 can put the old marker thousands of slots ahead. Each quorum reply requires local apply.
