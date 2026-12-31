@@ -128,11 +128,20 @@ async fn finals<T: FromRedisValue>(cluster: &Cluster, cmd: &redis::Cmd) -> Vec<T
     out
 }
 
-/// SAVE on the backend of `node`: one call, on a connection of its own, because a client takes its
-/// time limit when it connects
+/// SAVE on the backend of `node`, on a connection of its own, because a client takes its time limit when it
+/// connects. the backend sees the end of the child of a take up to 100 ms late, and refuses until then
 async fn save_backend(cluster: &Cluster, node: usize) {
+    const BUSY: &str = "ERR Background save already in progress";
     let mut backend = cluster.backend(node).with_timeout(SAVE_LIMIT);
-    let reply = backend.query(&redis::cmd("SAVE")).await;
+    let asked = Instant::now();
+    let reply = loop {
+        let reply = backend.query(&redis::cmd("SAVE")).await;
+        let busy = matches!(&reply, Err(CallError::Failed(text)) if text == BUSY);
+        if !busy || asked.elapsed() > SAVE_LIMIT {
+            break reply;
+        }
+        sleep(Duration::from_millis(20)).await;
+    };
     assert_eq!(reply, Ok(Value::Okay), "SAVE on backend {node}");
 }
 
