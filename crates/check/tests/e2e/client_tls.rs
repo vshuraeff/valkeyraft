@@ -144,6 +144,9 @@ async fn client_tls_matches_plain_subscribers_and_cli() {
 async fn client_tls_closes_a_stalled_subscriber() {
     use tokio::io::AsyncReadExt;
     const STALL_MS: u64 = 1500;
+    // the kernel of linux takes up to 4 MiB for a client that does not read, and a node that got rid of all it has
+    // does not wait for the client. so this is more, and less than the 32 MiB that end a subscriber by size
+    const MESSAGES: usize = 8;
     let cluster = start(ClusterOpts {
         debug_faults: true,
         client_tls: Some(ClientTls::ServerAuth),
@@ -160,12 +163,13 @@ async fn client_tls_closes_a_stalled_subscriber() {
     subscribe(&mut healthy, true, "SUBSCRIBE", "healthy", 1).await;
     let mut writer = cluster.client(0);
     let publishing = Instant::now();
-    let receivers = query(
-        &mut writer,
-        &["PUBLISH", "stalled", &"x".repeat(3 * 1024 * 1024)],
-    )
-    .await;
-    assert_eq!(receivers, redis::Value::Int(1));
+    let message = "x".repeat(3 * 1024 * 1024);
+    for sent in 0..MESSAGES {
+        let receivers = query(&mut writer, &["PUBLISH", "stalled", &message]).await;
+        // on a slow disk it can be gone before the last one, but never before its time
+        let gone = sent > 0 && publishing.elapsed() >= Duration::from_millis(STALL_MS);
+        assert!(gone || receivers == redis::Value::Int(1), "message {sent}");
+    }
     timeout(Duration::from_secs(12), async {
         let mut cmd = redis::cmd("PUBSUB");
         cmd.arg("NUMSUB").arg("stalled");

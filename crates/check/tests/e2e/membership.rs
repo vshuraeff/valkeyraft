@@ -210,12 +210,9 @@ async fn m_learner() {
 
 /// this node adds the next id to the table. a process that has waited for it runs there
 pub(super) async fn add(cluster: &Cluster, by: usize, id: usize) {
-    let address = format!("127.0.0.1:{}", cluster.lane().peer_port(id));
-    let mut add = redis::cmd("RING");
-    add.arg("ADD").arg(id).arg(address);
-    let added = cluster.client(by).query(&add).await;
-    let done = matches!(&added, Ok(Value::SimpleString(text)) if text.starts_with("OK epoch "));
-    assert!(done, "{added:?}");
+    let port = cluster.lane().peer_port(id);
+    // right after the birth a peer can still give the slot of the change away, and the answer asks for another try
+    until_ok(cluster, by, &format!("ADD {id} 127.0.0.1:{port}")).await;
 }
 
 /// a new process that nobody has added yet
